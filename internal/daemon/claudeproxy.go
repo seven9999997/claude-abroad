@@ -43,6 +43,7 @@ const (
 type ClaudeProxyStatus struct {
 	// v0.68：第四道的开关（默认关）。关着时只有 enabled、leftover，不报告托管设置和端口（界面写“未开启”，不是“未生效”）。
 	Enabled   bool              `json:"enabled"`
+	Managed   bool              `json:"managed,omitempty"`   // v0.75：同时写了托管设置（管本机所有 Claude Code）；假时只监听
 	TestMode  bool              `json:"test_mode,omitempty"` // 开发构建只管测试目标：打开只监听，不写托管设置
 	Leftover  bool              `json:"leftover,omitempty"`  // 关着，但托管设置目录里还有我们这个名字的文件（要用户自己处理）
 	Settings  *claudecfg.Status `json:"settings,omitempty"`  // 托管设置的自检（接了才有）
@@ -446,12 +447,12 @@ func (d *Daemon) claudeCodeStatus() *ClaudeProxyStatus {
 		return nil
 	}
 	s := d.opts.Sys.ClaudeSettings
-	st := &ClaudeProxyStatus{Enabled: d.cpOn.Load(), TestMode: d.cpTestMode(), Recent: []ClaudeProxyConn{}}
+	st := &ClaudeProxyStatus{Enabled: d.cpOn.Load(), Managed: d.cpManaged.Load(), TestMode: d.cpTestMode(), Recent: []ClaudeProxyConn{}}
 	if !st.Enabled { // 关着：不报告托管设置的自检和端口（“未开启”，和“未生效”区分开），只提示留下的文件
 		st.Leftover = s != nil && s.Present()
 		return st
 	}
-	if s != nil && !st.TestMode {
+	if s != nil && st.Managed {
 		cs := s.Check()
 		st.Settings = &cs
 	}
@@ -462,7 +463,8 @@ func (d *Daemon) claudeCodeStatus() *ClaudeProxyStatus {
 			st.Recent = []ClaudeProxyConn{}
 		}
 	}
-	st.Effective = st.Settings != nil && st.Settings.Effective && st.Listening
+	// v0.75：只监听时端口在听就算生效（哪些账号走它由账号自己的 settings 决定）；管所有时还要托管设置生效。
+	st.Effective = st.Listening && (!st.Managed || (st.Settings != nil && st.Settings.Effective))
 	return st
 }
 

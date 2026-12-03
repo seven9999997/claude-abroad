@@ -43,6 +43,8 @@ public enum PrivilegedSubcommand: String, CaseIterable, Sendable {
     case regionAuto = "region auto"
     case claudeProxyOn = "claude-proxy on"
     case claudeProxyOff = "claude-proxy off"
+    case strictOn = "strict on"
+    case strictOff = "strict off"
 
     public var words: [String] { rawValue.split(separator: " ").map(String.init) }
 
@@ -51,6 +53,7 @@ public enum PrivilegedSubcommand: String, CaseIterable, Sendable {
     public var allowedFlags: [String] {
         switch self {
         case .restore: return ["--kill-browsers", "--claude-proxy=on|off"]
+        case .claudeProxyOn: return ["--all"]
         case .mainAddSource: return ["--file=*", "--url-file=*", "--name=*", "--via-host"]
         case .mainAddNode: return ["--file=*", "--name=*"]
         case .mainUse: return ["--via=*"]

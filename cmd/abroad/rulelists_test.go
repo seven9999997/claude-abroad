@@ -370,7 +370,15 @@ func TestCLIClaudeProxy(t *testing.T) {
 	}
 	r.asOwner()
 	// 取消：打印后果，不发请求
+	// v0.75：不带 --all 只监听，后果是另一份
 	x := r.runWith(in{tty: true, stdin: "no\n"}, "claude-proxy", "on")
+	if x.code != ExitConfirm || x.reqs != 0 || !strings.Contains(x.out, daemon.ClaudeProxyListenConsequences[0]) {
+		t.Fatalf("只监听的后果：%+v", x)
+	}
+	if x := r.run("claude-proxy", "on", "--bad"); x.code != ExitUsage || x.reqs != 0 {
+		t.Fatalf("on 只认 --all：%+v", x)
+	}
+	x = r.runWith(in{tty: true, stdin: "no\n"}, "claude-proxy", "on", "--all")
 	if x.code != ExitConfirm || x.reqs != 0 || !strings.Contains(x.err, "没有确认") {
 		t.Fatalf("取消不应发请求：%+v", x)
 	}
@@ -387,8 +395,15 @@ func TestCLIClaudeProxy(t *testing.T) {
 	if x := r.run("claude-proxy", "on"); x.code != ExitConfirm || x.reqs != 0 {
 		t.Fatalf("不是终端又没有 --yes 时不应发请求：%+v", x)
 	}
-	// 确认后打开
-	if x := r.runWith(in{tty: true, stdin: "yes\n"}, "claude-proxy", "on"); x.code != ExitOK || !strings.Contains(x.out, "已打开") {
+	// 只监听：不写分片
+	if x := r.runWith(in{tty: true, stdin: "yes\n"}, "claude-proxy", "on"); x.code != ExitOK || !strings.Contains(x.out, "只监听") {
+		t.Fatalf("只监听：%+v", x)
+	}
+	if _, err := os.Stat(filepath.Join(r.cs.Dir, claudecfg.FileName)); !os.IsNotExist(err) {
+		t.Fatal("只监听不应写分片")
+	}
+	// 确认后打开（管所有）
+	if x := r.runWith(in{tty: true, stdin: "yes\n"}, "claude-proxy", "on", "--all"); x.code != ExitOK || !strings.Contains(x.out, "已打开") {
 		t.Fatalf("打开：%+v", x)
 	}
 	if _, err := os.Stat(filepath.Join(r.cs.Dir, claudecfg.FileName)); err != nil {
@@ -406,7 +421,7 @@ func TestCLIClaudeProxy(t *testing.T) {
 	// 别的托管设置定义了代理变量：打开被拒，原样显示文件和变量
 	_ = os.MkdirAll(r.cs.Dir, 0o755)
 	_ = os.WriteFile(filepath.Join(r.cs.Dir, "corp.json"), []byte(`{"env":{"HTTPS_PROXY":"http://p.example:1"}}`), 0o644)
-	if x := r.run("--yes", "claude-proxy", "on"); x.code != ExitFail || !strings.Contains(x.err, "corp.json 的 HTTPS_PROXY") {
+	if x := r.run("--yes", "claude-proxy", "on", "--all"); x.code != ExitFail || !strings.Contains(x.err, "corp.json 的 HTTPS_PROXY") {
 		t.Fatalf("冲突时应拒绝：%+v", x)
 	}
 	// 没打开管控

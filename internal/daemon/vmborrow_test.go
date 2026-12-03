@@ -420,6 +420,7 @@ func TestBorrowApplyMainRestored(t *testing.T) {
 			o.Sys.ResolverLock = &resolverlock.Lock{Dir: filepath.Join(base, "resolver"), RecordDir: b.env.dir}
 			o.Sys.ClaudeSettings = &claudecfg.Settings{Dir: filepath.Join(base, "ClaudeCode", "managed-settings.d"), RecordDir: b.env.dir}
 			o.Sys.FirstRun = true
+			presetStrict(t, b.env.dir, pf.SetReal) // 严格管控开着（v0.76）
 			o.Sys.Preflight = PreflightHints{C: &preflight.Checker{R: cleanRunner{t}}}
 			o.SuperviseInterval = 20 * time.Millisecond
 			slow := dmTiming

@@ -29,5 +29,7 @@ lan on	lan-put
 lan off	lan-put	
 region set	region-put	
 region auto	region-put	
-claude-proxy on	claude-proxy-put	
+claude-proxy on	claude-proxy-put	--all
 claude-proxy off	claude-proxy-put	
+strict on	strict-control-put	
+strict off	strict-control-put	

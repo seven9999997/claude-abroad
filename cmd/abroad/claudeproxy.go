@@ -23,6 +23,8 @@ func claudeProxyText(v daemon.ClaudeProxyView) []string {
 		lines = append(lines, "第四道（Claude Code 的本机代理）："+daemon.ClaudeProxyOffNote+"。打开：sudo abroad claude-proxy on")
 	case v.TestMode:
 		lines = append(lines, "第四道（Claude Code 的本机代理）：已打开（"+daemon.ClaudeProxyTestNote+"）")
+	case !v.Managed:
+		lines = append(lines, "第四道（Claude Code 的本机代理）：已打开（"+daemon.ClaudeProxyListenNote+"）。管所有：sudo abroad claude-proxy on --all；关闭：sudo abroad claude-proxy off")
 	case v.Status != nil && v.Status.Effective:
 		lines = append(lines, "第四道（Claude Code 的本机代理）：已打开，生效中。关闭：sudo abroad claude-proxy off")
 	default:
@@ -57,13 +59,14 @@ func cmdClaudeProxyShow(a *app, args []string) int {
 
 func cmdClaudeProxySet(on bool) func(a *app, args []string) int {
 	return func(a *app, args []string) int {
-		if len(args) != 0 {
-			return usageErr(a, "claude-proxy on|off 不带参数")
+		all := on && len(args) == 1 && args[0] == "--all"
+		if len(args) != 0 && !all {
+			return usageErr(a, "claude-proxy on 只认 --all；off 不带参数")
 		}
-		if on && !a.confirmClaudeProxyOn() {
+		if on && !a.confirmClaudeProxyOn(all) {
 			return ExitConfirm
 		}
-		resp, code := a.call("PUT", "/v1/settings/claude-proxy", map[string]bool{"enabled": on})
+		resp, code := a.call("PUT", "/v1/settings/claude-proxy", map[string]bool{"enabled": on, "managed": all})
 		if code != ExitOK {
 			return code
 		}
@@ -78,13 +81,17 @@ func cmdClaudeProxySet(on bool) func(a *app, args []string) int {
 }
 
 // confirmClaudeProxyOn 打印打开第四道的后果并要求确认；返回假时什么请求都不发。
-func (a *app) confirmClaudeProxyOn() bool {
+func (a *app) confirmClaudeProxyOn(all bool) bool {
 	pw := a.stdout
 	if a.json {
 		pw = a.stderr
 	}
+	lines := daemon.ClaudeProxyListenConsequences
+	if all {
+		lines = daemon.ClaudeProxyConsequences
+	}
 	fmt.Fprintln(pw, "打开第四道（Claude Code 的本机代理）的后果：")
-	for _, l := range daemon.ClaudeProxyConsequences {
+	for _, l := range lines {
 		fmt.Fprintln(pw, "  · "+l)
 	}
 	if a.yes {

@@ -116,6 +116,8 @@ func (d *Daemon) guardPolicyAt(update bool) claudeproc.GuardPolicy {
 	switch {
 	case d.uninstalled(): // 已卸载：启动管控解除（设计 10.3）
 		allowed = true
+	case d.strictAvailable() && !d.strictOn(): // v0.76：严格管控关（默认）：第三层不结束任何进程
+		allowed = true
 	case err != nil:
 		allowed = true // 读不出：不结束（偏向不误杀）
 	case f.State == state.Enabled:
@@ -207,12 +209,14 @@ func (d *Daemon) launchGuardView() LaunchGuardView {
 		lock = lk.Check().Effective
 	}
 	cc := d.claudeCodeStatus()
-	l4 := LaunchGuardLayer{Layer: 4, Name: "Claude Code 的本机代理", Effective: cc != nil && cc.Effective, Note: "只覆盖 Claude Code"}
+	l4 := LaunchGuardLayer{Layer: 4, Name: "Claude Code 的本机代理", Effective: cc != nil && cc.Effective && cc.Managed, Note: "只覆盖 Claude Code"}
 	switch { // v0.68：第四道可选、默认关；关着写“未开启”，和“未生效”区分开
 	case cc != nil && !cc.Enabled:
 		l4.Note = ClaudeProxyOffNote
 	case cc != nil && cc.TestMode:
 		l4.Note = ClaudeProxyTestNote
+	case cc != nil && !cc.Managed: // v0.75：只监听时不算管着本机的 Claude Code
+		l4.Note = ClaudeProxyListenNote
 	}
 	v.Coverage = claudeproc.Coverage(d.layer4Covers())
 	v.Layers = []LaunchGuardLayer{
@@ -230,6 +234,13 @@ func (d *Daemon) launchGuardView() LaunchGuardView {
 		}
 	} else {
 		v.LaunchControl = true
+		if d.strictAvailable() && !d.strictOn() { // v0.76：严格管控关时第一、三层不起作用
+			for i := range v.Layers {
+				if l := v.Layers[i].Layer; l == 1 || l == 3 {
+					v.Layers[i].Effective, v.Layers[i].Note = false, StrictControlOffNote
+				}
+			}
+		}
 	}
 	return v
 }
@@ -240,5 +251,5 @@ func (d *Daemon) handleLaunchGuard(w http.ResponseWriter, r *http.Request) {
 
 // layer4Covers 报告第四道现在是否管着本机的 Claude Code（打开、不是测试模式）：覆盖范围里的兜底说明按它生成。
 func (d *Daemon) layer4Covers() bool {
-	return d.cpAvailable() && d.cpOn.Load() && !d.cpTestMode()
+	return d.cpAvailable() && d.cpOn.Load() && d.cpManaged.Load() && !d.cpTestMode()
 }

@@ -51,6 +51,8 @@ public struct PrivilegedRequest: Sendable {
     /// 回国：第四道的现状、测试模式和打开会撞上的冲突（只读回国预览给的；没打开启动管控、卸载过时没有，v0.72）。
     public var claudeProxy: DaemonRestoreClaudeProxy?
     public var isRestore: Bool { steps.contains { $0.isRestore } }
+    /// 要两次确认（v0.76：打开严格管控）。
+    public var needsSecondConfirm: Bool { steps.contains { $0 == .strictControl(on: true) } }
     public var browsersOption: Bool {
         if case .uninstall = service { return !(preview?.browsers ?? []).isEmpty }
         return isRestore && !(preview?.browsers ?? []).isEmpty
@@ -71,6 +73,9 @@ public final class PrivilegedSession: ObservableObject {
     @Published public var killBrowsers = false
     /// 回国确认框里“回国后开启 Claude Code 兜底（第四道）”（v0.72）：初值等于现状。
     @Published public var claudeProxyOn = false
+    /// 第二次确认（v0.76：打开严格管控）：点了“执行”之后先弹这一次，确认了才执行。
+    @Published public var secondConfirmShown = false
+    private var secondConfirmed = false
     /// 执行后的警告（回国已完成、但第四道没有切换）：结果用警告样式显示。
     @Published public private(set) var warning = false
 
@@ -121,6 +126,8 @@ public final class PrivilegedSession: ObservableObject {
         default: break
         }
         killBrowsers = false
+        secondConfirmShown = false
+        secondConfirmed = false
         claudeProxyOn = r.claudeProxy?.current ?? false
         warning = false
         self.onDone = onDone
@@ -234,8 +241,26 @@ public final class PrivilegedSession: ObservableObject {
         }
     }
 
+    /// 第二次确认框里点了“确认打开”：接着执行（点“取消”只关掉第二次确认框，确认框还在）。
+    public func userConfirmedSecond() async {
+        guard secondConfirmShown else { return }
+        secondConfirmShown = false
+        secondConfirmed = true
+        await executeConfirmed()
+    }
+
     /// 用户点了“执行”：这一刻算输入文件的摘要、拼命令、交给执行层。只能从确认框的按钮调用（源码检查守着）。
     public func userTappedExecute() async {
+        guard let r = request, phase == .confirming, !claudeProxyBlocked else { return }
+        if r.needsSecondConfirm && !secondConfirmed { // v0.76：打开严格管控要再确认一次
+            secondConfirmShown = true
+            return
+        }
+        await executeConfirmed()
+    }
+
+    /// 确认过（一次或两次）之后的执行：只由 userTappedExecute 和 userConfirmedSecond（第二次确认框的按钮）调用。
+    private func executeConfirmed() async {
         guard let r = request, phase == .confirming, !claudeProxyBlocked else { return }
         guard let runner else { userTappedTerminal(); return }
         if let a = r.service {

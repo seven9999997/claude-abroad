@@ -110,7 +110,7 @@ private func codeOnly(_ src: String) -> [String] {
 @Test func sidebarFollowsPrototype() throws {
     let ui = try readRepo("app/Sources/ClaudeAbroad/WindowUIState.swift")
     #expect(ui.contains("(L10n.navGroupNetwork, [.overview, .mainProxy, .exits, .apps])"))
-    #expect(ui.contains("(L10n.navGroupEnvironment, [.env, .region])"))
+    #expect(ui.contains("(L10n.navGroupEnvironment, [.env, .region, .accounts])")) // v0.74 加了 Claude Code 账号
     #expect(ui.contains("(L10n.navGroupSystem, [.engines])"))
     #expect(ui.contains("final class WindowUIState: ObservableObject"))
     let app = try readRepo("app/Sources/ClaudeAbroad/App.swift")

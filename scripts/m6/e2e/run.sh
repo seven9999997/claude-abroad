@@ -190,6 +190,11 @@ if [ "${PHASE}" = 1 ]; then
   if [ "$DRY_RUN" = 1 ]; then printf 'CHANGE: scripts/m6/install/install.sh\n'; else
     M6I_YES=1 bash scripts/m6/install/install.sh || m6e_die "开发安装失败（它已经自动卸载），见 scripts/m6/install/out/"
   fi
+  # v0.76：严格管控默认关（不写解析锁）；端到端要测管控本身，装好后先打开（开发构建只管测试域名和测试段）
+  step "打开严格管控"
+  if [ "$DRY_RUN" = 1 ]; then printf 'CHANGE: /Library/Application Support/claude-abroad/bin/abroad --yes strict on\n'; else
+    m6e_do "/Library/Application Support/claude-abroad/bin/abroad" --yes strict on || m6e_die "打开严格管控失败"
+  fi
   check I1 c_installed "首次准备、完整性、解析锁" 15
   m6e_log "现在以你自己的身份（不要 sudo）在另一个终端执行：open /Applications/ClaudeAbroad.app"
   checkpoint P1 "在安装引导里添加来源（本地配置文件选 M6E_NODES 那份）→ 选节点 → 应用主代理（按提示在终端执行 sudo abroad …）→ 完成" c_mainproxy "从引导里配好主代理"

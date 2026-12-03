@@ -62,11 +62,11 @@ type Options struct {
 	PeerUID           func(*net.UnixConn) (int, error) // 取对端 uid（nil 用系统调用；测试注入）
 	PeerPID           func(*net.UnixConn) (int, error) // 取对端进程号（nil 用系统调用；测试注入）
 	// Verifier 是调用方签名校验（v0.73，callersig；nil 或未启用时“普通”一级对控制台用户开放）。
-	Verifier PeerVerifier
-	OnReject          func()                           // 对端 uid 不对、连接被断开时调用（测试用）
-	ConsoleUID        func() (int, error)              // 取当前控制台用户（nil 用 console.UID；测试注入）
-	MaxConns          int                              // 同时连接数上限（0 用 DefaultMaxConns）
-	ReadHeaderTimeout time.Duration                    // 每个连接读请求头的时限（0 用 10 秒；只连不发的连接到时被关）
+	Verifier          PeerVerifier
+	OnReject          func()              // 对端 uid 不对、连接被断开时调用（测试用）
+	ConsoleUID        func() (int, error) // 取当前控制台用户（nil 用 console.UID；测试注入）
+	MaxConns          int                 // 同时连接数上限（0 用 DefaultMaxConns）
+	ReadHeaderTimeout time.Duration       // 每个连接读请求头的时限（0 用 10 秒；只连不发的连接到时被关）
 	// SocketDir 是真实模式本地接口 socket 的目录（m5-plan v2.1、design 11.1 v0.22）：给了就在这里按“目录属主本人、
 	// 组和其他人不能写，socket 0666”监听，级别只按对端 uid 判；空时沿用状态目录里的私有 socket（目录 0700、socket 0600）。
 	SocketDir       string
@@ -105,6 +105,8 @@ type Daemon struct {
 	cpMu   sync.Mutex
 	// v0.68：第四道的开关（默认关）；cpSwitchMu 让打开、关闭、卸载里的清理串行。
 	cpOn        atomic.Bool
+	strictMu    sync.Mutex  // v0.76：严格管控的切换
+	cpManaged   atomic.Bool // v0.75：第四道打开时同时写了托管设置（管本机所有 Claude Code）
 	cpSwitchMu  sync.Mutex
 	writeSwitch func(path string, b []byte) error       // 测试：替换记开关（注入失败）
 	cpListen    func(addr string) (net.Listener, error) // 测试：替换监听（注入失败）
@@ -274,7 +276,7 @@ func Start(ctx context.Context, o Options) (*Daemon, error) {
 	d.m = &state.Machine{Store: d.store, D: state.Deps{
 		PF: d.ppf, Tun: d.tun, Routes: s.Routes, DNS: s.DNS, IPv6: s.IPv6,
 		VM: mainPushVM{inner: s.VM, d: d}, Check: enableCheck(s.Exit, d), Gate: d.gate, Recheck: d.re, Teardown: s.Teardown, Killer: s.Killer, Preflight: s.Preflight,
-		ReturnBlock: d.returnBlockOn,
+		ReturnBlock: d.returnBlockOn, KillOnRestore: d.strictKillOK,
 	}, OnEvent: d.stateEvent("state")}
 	if o.Clock != nil {
 		d.m.Now = o.Clock.Now
@@ -311,16 +313,23 @@ func Start(ctx context.Context, o Options) (*Daemon, error) {
 	}
 
 	d.wireExitAvail()
-	d.wireExits()         // 出口要在规则之前：规则引用的出口要能查到
-	d.wireRules()         // 规则要在 Recover 之前接上：Recover 到 ENABLED 时会通知数据面启用（重新计算直连配置）
-	d.prepare()           // 首次准备（M6-8a）：要在解析锁自检之前
-	d.checkResolverLock() // 解析锁自检（只读；不在或被改了记事件，不自动重写）
-	d.checkIntegrity()    // 完整性校验（M6-7）：要在恢复状态和拉起虚拟机之前；不通过时闸门带 integrity 原因、不拉起虚拟机
-	d.wireGuard()         // 要在 Recover 之前：Recover 到 ENABLED、DISABLED 时会应用 pf
+	d.wireExits()                   // 出口要在规则之前：规则引用的出口要能查到
+	d.wireRules()                   // 规则要在 Recover 之前接上：Recover 到 ENABLED 时会通知数据面启用（重新计算直连配置）
+	strictLeft := d.strictStartup() // v0.76：发布构建收拾开发构建留下的严格管控（要在首次准备之前）
+	d.prepare()                     // 首次准备（M6-8a）：要在解析锁自检之前；v0.76 起只在严格管控开着时做
+	d.checkResolverLock()           // 解析锁自检（只读；不在或被改了记事件，不自动重写）
+	d.checkIntegrity()              // 完整性校验（M6-7）：要在恢复状态和拉起虚拟机之前；不通过时闸门带 integrity 原因、不拉起虚拟机
+	d.wireGuard()                   // 要在 Recover 之前：Recover 到 ENABLED、DISABLED 时会应用 pf
 	if !d.integrityBad() {
 		d.startVMManager() // 要在 Recover 之前：Recover 里可能调用虚拟机的启停
 	}
-	if err := d.m.Recover(ctx); err != nil {
+	err := d.m.Recover(ctx)
+	if strictLeft { // 旧进程加载的回国拦截（测试段）还在 pf 里：清掉
+		if derr := d.m.DropReturnBlock(ctx); derr != nil {
+			d.events.Add("strict", "dev_leftover_failed", derr.Error())
+		}
+	}
+	if err != nil {
 		o.logf("恢复上次的状态：%v", err)
 		d.events.Add("daemon", "recover_failed", err.Error())
 		if errors.Is(err, state.ErrCorrupt) {
@@ -521,6 +530,8 @@ type Status struct {
 	Prepare *PrepareStatus `json:"prepare,omitempty"`
 	// M6-11a：回国拦截（回国后 pf 只拦 Anthropic 的地址段）。打开了首次准备时才有。
 	ReturnBlock *ReturnBlockStatus `json:"return_block,omitempty"`
+	// StrictControl 是严格管控（v0.76；打开了启动管控的安装才有）。
+	StrictControl *StrictControlView `json:"strict_control,omitempty"`
 	// 补齐三：“允许局域网”开关（默认开）。
 	AllowLAN *bool `json:"allow_lan,omitempty"` // 总是给（指针只为生成的类型是可选的、旧客户端不受影响）
 	// 补齐二：当前下发的主代理节点的 UDP 是否可用（available、unavailable、unknown）；abroadd 持有主代理配置时才有。
@@ -590,6 +601,8 @@ func (d *Daemon) Status() Status {
 	}
 	if d.opts.Sys.FirstRun {
 		st.ReturnBlock = d.returnBlockStatus()
+		sv := d.strictView()
+		st.StrictControl = &sv
 	}
 	if f, err := d.store.Load(); err != nil {
 		st.State, st.Corrupt = "UNKNOWN", true

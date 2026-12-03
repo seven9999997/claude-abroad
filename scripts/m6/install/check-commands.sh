@@ -90,11 +90,11 @@ for s in install.sh uninstall.sh lib.sh; do
   [ -f "$SRC/$s" ] || { bad "源码检查：缺少 $SRC/$s"; continue; }
   sed -e 's/^[[:space:]]*#.*$//' -e 's/[[:space:]]#[[:space:]].*$//' "$SRC/$s" >"$TMPD/src"
   grep -nE '(^|[^A-Za-z0-9_./-])(kill|pkill|killall|route|ifconfig)([[:space:]]|$)' "$TMPD/src" |
-    while IFS= read -r l; do echo "✗ 源码检查 $s：不允许的命令：$l"; done >"$TMPD/s1"
+    while IFS= read -r l; do echo "✗ 源码检查 ${s}：不允许的命令：$l"; done >"$TMPD/s1"
   grep -nE 'pfctl[^|;]*[[:space:]]-[def]([[:space:]]|$)' "$TMPD/src" |
-    while IFS= read -r l; do echo "✗ 源码检查 $s：不允许的 pfctl：$l"; done >>"$TMPD/s1"
+    while IFS= read -r l; do echo "✗ 源码检查 ${s}：不允许的 pfctl：$l"; done >>"$TMPD/s1"
   grep -nE '(^|[^A-Za-z0-9_-])rm -rf[[:space:]]' "$TMPD/src" | grep -v 'printf' | grep -vE '\$\(P "|:\?\}' |
-    while IFS= read -r l; do echo "✗ 源码检查 $s：rm -rf 的目标要经 P 或带 \${VAR:?}：$l"; done >>"$TMPD/s1"
+    while IFS= read -r l; do echo "✗ 源码检查 ${s}：rm -rf 的目标要经 P 或带 \${VAR:?}：$l"; done >>"$TMPD/s1"
   if [ -s "$TMPD/s1" ]; then cat "$TMPD/s1"; fails=$((fails + $(wc -l <"$TMPD/s1"))); fi
 done
 

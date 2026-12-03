@@ -34,7 +34,7 @@ rm -rf "${APP}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
 cp "${BIN}" "${APP}/Contents/MacOS/${NAME}"
 VERSION="$(git describe --tags --always 2>/dev/null || echo dev)"
-# 应用图标（照原型的 APPICON；源文件 app/Resources/AppIcon.svg，改了用 scripts/dev/make-icon.sh 重新生成）
+# 应用图标（源文件 app/Resources/AppIcon.png，没有则用 AppIcon.svg；改了用 scripts/dev/make-icon.sh 重新生成）
 cp app/Resources/AppIcon.icns "${APP}/Contents/Resources/AppIcon.icns"
 # payload（v0.71c）：放在 Contents/Resources/payload/（会话里实测：签名后 codesign --verify --strict 不报错）；
 # 版本号写进 Info.plist，应用用 Bundle 的信息读，不读文件。

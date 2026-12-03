@@ -75,7 +75,8 @@ func appSources() throws -> [(String, String)] {
 /// 1. InputFiles.swift：终端退路的临时文件和读用户选的配置文件（m5-plan v2.6 决定 3）；
 /// 2. Notifications.swift：通知开关这一个布尔（UserDefaults）；
 /// 3. SystemServices.swift：诊断包（补齐五）——只在用户在保存面板里选了位置之后，只写用户选的那一个文件（write(to 只出现一次，
-///    保存面板也只在这个文件里）。
+///    保存面板也只在这个文件里）；
+/// 4. CCAccounts.swift：Claude Code 多账号（设计 10.5）——当前用户自己的账号记录和用户添加的数据目录（建目录、复制配置、原子写记录）。
 /// 另外 Transport.swift 里看 socket 文件在不在（分辨“后台服务没有运行”），只读。
 @Test func sourceRules() throws {
     let files = try appSources()
@@ -97,13 +98,14 @@ func appSources() throws -> [(String, String)] {
             #expect(allowedImports.contains(m) || (m == "CryptoKit" && name == "InputFiles.swift"), "\(name) 引入了 \(m)")
         }
         let code = src.split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
-        for f in forbidden where !(name == "InputFiles.swift" && inputOnly.contains(f)) && !(name == "Notifications.swift" && f == "UserDefaults")
+        let ccOnly = ["createFile", "createDirectory", "removeItem"]
+        for f in forbidden where !((name == "InputFiles.swift" || name == "CCAccounts.swift") && inputOnly.contains(f)) && !(name == "Notifications.swift" && f == "UserDefaults")
             && !(name == "SystemServices.swift" && f == "write(to")
             && !(name == "PrivilegedRunner.swift" && f == "/Library/Application Support") { // B0：唯一的基础路径常量（只许一次，privilegedSourceRules 守着）
             #expect((code.contains(f)) == false, "\(name) 里出现了 \(f)")
         }
         if name == "InputFiles.swift" { continue }
-        for f in inputOnly { #expect((code.contains(f)) == false, "\(name) 里出现了 \(f)（只允许在 InputFiles.swift）") }
+        for f in inputOnly where !(name == "CCAccounts.swift" && ccOnly.contains(f)) { #expect((code.contains(f)) == false, "\(name) 里出现了 \(f)（只允许在 InputFiles.swift）") }
         let fm = code.components(separatedBy: "FileManager.default.").count - 1
         let ok = code.components(separatedBy: "FileManager.default.fileExists(atPath:").count - 1
         #expect(fm == ok, "\(name)：FileManager 只允许 fileExists")

@@ -382,6 +382,12 @@ if commit and not (i.get("checked") and i.get("ok")):
     print("完整性校验没有通过"); sys.exit(0)
 if d.get("corrupt") or d.get("state") != st0:
     print("状态和升级前不一样（%s → %s）" % (st0, d.get("state"))); sys.exit(0)
+# v0.76：从开发构建升级成正式版时，正式版启动时把开发构建留下的严格管控（测试域名、测试段）收拾成关——
+# 这时首次准备、回国拦截和升级前不一样是预期的（看事件里那一条），不算升级失败。
+devleft = any(e.get("source") == "strict" and "从开发构建升级" in (e.get("detail") or "") for e in (d.get("events") or []))
+sc = d.get("strict_control") or {}
+if devleft and sc.get("on") is False:
+    sys.exit(0)
 if str((d.get("prepare") or {}).get("done")) != pr0:
     print("首次准备的结果和升级前不一样"); sys.exit(0)
 rb = d.get("return_block") or {}

@@ -92,7 +92,7 @@ func (m *Machine) Recover(ctx context.Context) error {
 		m.D.Gate.ClearReason(gatesm.ReasonState)
 		m.D.Recheck.Kick() // 检查（含确认虚拟机在）和开闸门都由复查循环做
 	case Restoring:
-		if err := m.D.Killer.KillClaude(ctx); err != nil {
+		if err := m.killClaude(ctx); err != nil {
 			return usererror.Wrap("结束 Claude 进程", err, "断网保护仍然有效。请手动退出 Claude 后执行“恢复本机网络”。")
 		}
 		cctx, cancel := detached(ctx)

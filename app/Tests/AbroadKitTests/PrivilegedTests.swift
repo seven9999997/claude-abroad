@@ -164,7 +164,7 @@ let sampleOps: [SensitiveOperation] = [
     .exitRemove(tag: "wg"), .appSet(app: "com.x", action: "direct"), .appRemove(app: "com.x"),
     .ruleListAdd(kind: "local", item: "a"), .ruleListRemove(kind: "local", item: "a"), .ruleListAdd(kind: "pinned", item: "a"), .ruleListRemove(kind: "pinned", item: "a"),
     .ruleListAdd(kind: "offline", item: "a"), .ruleListRemove(kind: "offline", item: "a"), .ruleListAdd(kind: "nofake", item: "a"), .ruleListRemove(kind: "nofake", item: "a"),
-    .udp443(on: true), .allowLAN(on: true), .allowLAN(on: false), .claudeProxy(on: true), .claudeProxy(on: false),
+    .udp443(on: true), .allowLAN(on: true), .allowLAN(on: false), .claudeProxy(on: true), .claudeProxy(on: true, all: true), .claudeProxy(on: false), .strictControl(on: true), .strictControl(on: false),
     .restoreWith(killBrowsers: true, claudeProxy: nil), .restoreWith(killBrowsers: false, claudeProxy: true), .restoreWith(killBrowsers: true, claudeProxy: false),
 ]
 
@@ -336,9 +336,16 @@ let sampleOps: [SensitiveOperation] = [
     let (c, s, r, _, _) = privEnv()
     let m = SettingsModel(client: c, authorizer: PrivilegedAuthorizer(), privileged: s)
     await m.userTappedPrivileged(.claudeProxy(on: true))
-    #expect(s.request?.lines == L10n.claudeCodeConsequences && s.request?.host == .settings && r.calls.isEmpty)
+    #expect(s.request?.lines == L10n.claudeCodeListenConsequences && s.request?.host == .settings && r.calls.isEmpty)
     await s.userTappedExecute()
     #expect(r.calls.first?.command.contains("--yes --json 'claude-proxy' 'on'") == true)
+    #expect(r.calls.first?.command.contains("--all") == false)
+    await s.userClosed()
+    // v0.75：管本机所有 Claude Code（--all）
+    await m.userTappedPrivileged(.claudeProxy(on: true, all: true))
+    #expect(s.request?.lines == L10n.claudeCodeConsequences)
+    await s.userTappedExecute()
+    #expect(r.calls.last?.command.contains("--yes --json 'claude-proxy' 'on' '--all'") == true)
     await s.userClosed()
     await m.userTappedPrivileged(.claudeProxy(on: false))
     #expect(s.request?.lines == [L10n.privClaudeProxyOff])
@@ -451,4 +458,26 @@ func privilegedSourceRuleViolations(_ files: [(String, String)]) -> [String] {
     for (what, fs) in bad {
         #expect(!privilegedSourceRuleViolations(fs).isEmpty, "反例没被拦下：\(what)")
     }
+}
+
+/// v0.76：严格管控——打开要两次确认：点“执行”先弹第二次确认，不确认不执行；确认后执行 strict on。关掉一次确认。
+@MainActor @Test func strictControlNeedsTwoConfirms() async throws {
+    let (c, s, r, _, _) = privEnv()
+    let m = SettingsModel(client: c, authorizer: PrivilegedAuthorizer(), privileged: s)
+    await m.userTappedPrivileged(.strictControl(on: true))
+    #expect(s.request?.lines == L10n.strictConsequences && s.request?.needsSecondConfirm == true)
+    await s.userTappedExecute()
+    #expect(s.secondConfirmShown && r.calls.isEmpty, "第一次点执行：只弹第二次确认")
+    s.secondConfirmShown = false // 第二次确认框里点了取消
+    #expect(r.calls.isEmpty)
+    await s.userTappedExecute()
+    #expect(s.secondConfirmShown && r.calls.isEmpty)
+    await s.userConfirmedSecond()
+    #expect(r.calls.count == 1 && r.calls.first?.command.contains("--yes --json 'strict' 'on'") == true)
+    await s.userClosed()
+    await m.userTappedPrivileged(.strictControl(on: false))
+    #expect(s.request?.needsSecondConfirm == false && s.request?.lines == [L10n.strictOffConsequence])
+    await s.userTappedExecute()
+    #expect(!s.secondConfirmShown && r.calls.last?.command.contains("'strict' 'off'") == true)
+    await s.userClosed()
 }

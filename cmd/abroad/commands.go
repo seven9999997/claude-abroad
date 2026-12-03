@@ -76,6 +76,9 @@ var commands = []command{
 	{path: []string{"claude-proxy", "show"}, route: "claude-proxy-get", run: cmdClaudeProxyShow},
 	{path: []string{"claude-proxy", "on"}, route: "claude-proxy-put", run: cmdClaudeProxySet(true)},
 	{path: []string{"claude-proxy", "off"}, route: "claude-proxy-put", run: cmdClaudeProxySet(false)},
+	{path: []string{"strict", "show"}, route: "strict-control-get", run: cmdStrictShow},
+	{path: []string{"strict", "on"}, route: "strict-control-put", run: cmdStrictSet(true)},
+	{path: []string{"strict", "off"}, route: "strict-control-put", run: cmdStrictSet(false)},
 	{path: []string{"region", "show"}, route: "region-get", run: cmdRegionShow},
 	{path: []string{"region", "set"}, route: "region-put", run: cmdRegionSet},
 	{path: []string{"region", "auto"}, route: "region-put", run: cmdRegionAuto},
@@ -84,6 +87,12 @@ var commands = []command{
 	{path: []string{"diagnostics"}, route: "diagnostics", run: cmdDiagnostics},
 	{path: []string{"domains", "clear"}, route: "claude-domains-clear", run: cmdDomainsClear},
 	{path: []string{"domains"}, route: "claude-domains", run: cmdDomains},
+	{path: []string{"cc-account", "ls"}, run: cmdCCList}, // 这一组不经过后台服务（设计 10.5）
+	{path: []string{"cc-account", "add"}, run: cmdCCAdd},
+	{path: []string{"cc-account", "note"}, run: cmdCCNote},
+	{path: []string{"cc-account", "rm"}, run: cmdCCRemove},
+	{path: []string{"cc-account", "env"}, run: cmdCCEnv},
+	{path: []string{"cc-account", "run"}, run: cmdCCRun},
 	{path: []string{"engine", "install"}, later: "引擎的安装和升级随更新机制提供"},
 	{path: []string{"engine", "rollback"}, later: "引擎的回滚随更新机制提供"},
 }

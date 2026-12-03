@@ -28,6 +28,9 @@ import (
 //   - 开发构建只管测试目标时（System.PrepareTestOnly）：打开只监听，不写托管设置；
 //   - 回国流程本身不碰它；只有用户在这次回国确认里明确选了另一个状态，才在回国成功之后切换（v0.72，restoreSwitchCP）；
 //     卸载不管开没开都按记录删分片，并把开关记为关。
+//   - v0.75（用户 2026-12-02：“启动代理和是否修改settings不是一起的吧是不是可以分开，针对账号使用”）：开关拆成两件事——
+//     打开 = 本机代理端口开始监听（默认只做这一件）；“管本机所有 Claude Code”（managed）另外选，选了才查冲突、写托管设置。
+//     只监听时哪个 Claude Code 走它由各账号自己的 settings.json 决定（应用的账号页，设计 10.5）。测试模式不能选 managed。
 
 // ClaudeProxySwitchFile 是开关的文件（状态目录里，0600）。
 const ClaudeProxySwitchFile = "claude-proxy-switch.json"
@@ -35,8 +38,11 @@ const ClaudeProxySwitchFile = "claude-proxy-switch.json"
 // ClaudeProxySetting 是 PUT /v1/settings/claude-proxy 的请求体。
 type ClaudeProxySetting struct {
 	Enabled bool `json:"enabled"`
+	// Managed（v0.75）：打开时同时写托管设置、管本机所有 Claude Code；不带或假时只监听。关掉时不用带。
+	Managed bool `json:"managed,omitempty"`
 }
 
+// claudeSwitchFile 是开关文件。v0.75 的“管所有”不另记（不改落盘格式）：重启时开着、我们写的托管设置分片在，就是管所有。
 type claudeSwitchFile struct {
 	Version int  `json:"version"`
 	On      bool `json:"on"`
@@ -45,7 +51,8 @@ type claudeSwitchFile struct {
 // ClaudeProxyView 是 GET/PUT /v1/settings/claude-proxy 的应答。
 type ClaudeProxyView struct {
 	Available bool               `json:"available"`           // 这次安装打开了启动管控（才有这个开关）
-	Enabled   bool               `json:"enabled"`             // 第四道打开着
+	Enabled   bool               `json:"enabled"`             // 第四道打开着（本机代理端口在监听）
+	Managed   bool               `json:"managed,omitempty"`   // v0.75：同时写了托管设置、管本机所有 Claude Code
 	TestMode  bool               `json:"test_mode,omitempty"` // 开发构建只管测试目标：打开只监听，不写托管设置
 	Leftover  bool               `json:"leftover,omitempty"`  // 关着，但托管设置目录里还有我们这个名字的文件（要用户自己处理）
 	Note      string             `json:"note,omitempty"`      // 没打开管控时的说明
@@ -58,6 +65,13 @@ var ClaudeProxyConsequences = []string{
 	"这台 Mac 上所有 Claude Code 都会被指向 Claude 出国的本机代理（127.0.0.1:47821）。",
 	"没有处于“已启用”时，Claude Code 一律连不上，包括经本机别的代理线路启动的。",
 	"关掉开关（sudo abroad claude-proxy off）或卸载才恢复。",
+}
+
+// ClaudeProxyListenConsequences 是只监听（v0.75，不带 --all）时的说明：不改别的软件。
+var ClaudeProxyListenConsequences = []string{
+	"本机代理端口 127.0.0.1:47821 开始监听，不改系统的托管设置，别的 Claude Code 照旧。",
+	"哪个账号走它，在应用的“Claude Code 账号”页给账号打开“经第四道联网”（写进那个账号自己的 settings.json）。",
+	"这些账号只在处于“已启用”时能连上，其余时候一律连不上，不会退回本机网络。",
 }
 
 // v0.72：回国确认里第四道的文字（应用的文字表里有逐字相同的一份，测试对照）。
@@ -84,7 +98,7 @@ type ClaudeProxyChange struct {
 func (d *Daemon) restoreSwitchCP(on bool) *ClaudeProxyChange {
 	ch := &ClaudeProxyChange{Target: on}
 	if on {
-		conf, err := d.claudeProxyOn()
+		conf, err := d.claudeProxyOn(!d.cpTestMode()) // 回国确认里的“兜底”管本机所有 Claude Code（测试模式只监听）
 		ch.OK, ch.Conflicts = err == nil, conf
 		if err != nil {
 			why := err.Error()
@@ -118,6 +132,9 @@ func (d *Daemon) restoreSwitchCP(on bool) *ClaudeProxyChange {
 // ClaudeProxyOffNote 是第四道关着时各处的说明（和“未生效”区分开）。
 const ClaudeProxyOffNote = "未开启（默认关）"
 
+// ClaudeProxyListenNote 是只监听（v0.75）时的标注。
+const ClaudeProxyListenNote = "只监听：只有打开了“经第四道联网”的账号走它，别的 Claude Code 不受它管"
+
 // ClaudeProxyTestNote 是开发构建只管测试目标时的标注。
 const ClaudeProxyTestNote = "测试模式：只监听，不写托管设置"
 
@@ -141,6 +158,8 @@ func (d *Daemon) loadClaudeSwitch() {
 	}
 	on, why := readClaudeSwitch(d.switchPath())
 	d.cpOn.Store(on)
+	cs := d.opts.Sys.ClaudeSettings
+	d.cpManaged.Store(on && cs != nil && !d.cpTestMode() && cs.Present())
 	switch {
 	case why != "":
 		d.events.Add("claude_proxy", "switch_invalid", why)
@@ -217,18 +236,43 @@ func conflictParts(cs []claudecfg.Conflict) []string {
 	return parts
 }
 
-// claudeProxyOn 打开第四道：查冲突 → 写分片 → 监听 → 记开关；任何一步失败回到关、撤掉已写的。已经打开时什么都不做。
-func (d *Daemon) claudeProxyOn() ([]claudecfg.Conflict, error) {
+// errCPManagedTest 是测试模式（开发安装）下要求写托管设置。
+var errCPManagedTest = errors.New(usererror.New("让第四道管本机所有 Claude Code", "这是开发版安装（测试模式），不写系统的托管设置",
+	"只打开本机代理（不带 --all），再在应用的账号页给要走它的账号打开“经第四道联网”。", nil).Error())
+
+// claudeProxyOn 打开第四道：（managed 时）查冲突 → 写分片 → 监听 → 记开关；任何一步失败回到原样、撤掉这一次写的。
+// 已经打开时只调整 managed（从只监听到管所有：查冲突、写分片；反过来：删分片），状态相同时什么都不做。
+func (d *Daemon) claudeProxyOn(managed bool) ([]claudecfg.Conflict, error) {
 	d.cpSwitchMu.Lock()
 	defer d.cpSwitchMu.Unlock()
-	if d.cpOn.Load() {
+	wasOn, wasManaged := d.cpOn.Load(), d.cpManaged.Load()
+	if wasOn && wasManaged == managed {
 		return nil, nil
 	}
 	if d.uninstalling.Load() || d.uninstalled() { // 入口检查之后才开始的卸载（同状态机的 Admit）
 		return nil, ErrUninstalledOp
 	}
+	if managed && d.cpTestMode() {
+		return nil, errCPManagedTest
+	}
 	cs := d.opts.Sys.ClaudeSettings
-	write := cs != nil && !d.cpTestMode()
+	if wasOn && wasManaged && !managed { // 管所有 → 只监听：删分片，端口照旧
+		if cs != nil {
+			left, err := cs.Remove()
+			if err != nil || left {
+				d.events.Add("claude_proxy", "switch_off_left", "托管设置没有删掉")
+				return nil, usererror.New("第四道改为只监听", "Claude Code 的托管设置没有删掉（被改过或删除失败）",
+					"仍是“管本机所有 Claude Code”。请检查 "+claudecfg.FileName+" 后重试。", err)
+			}
+		}
+		if err := d.saveClaudeSwitch(true); err != nil {
+			return nil, usererror.Wrap("第四道改为只监听（记下开关）", err, "托管设置已删掉，端口照旧在听；请重试，否则后台重启后会按旧的开关处理。")
+		}
+		d.cpManaged.Store(false)
+		d.events.Add("claude_proxy", "switch_on", "只监听")
+		return nil, nil
+	}
+	write := managed && cs != nil
 	if write {
 		if conf := cs.Conflicts(); len(conf) > 0 {
 			d.events.Add("claude_proxy", "switch_on_conflict", strings.Join(conflictParts(conf), "、"))
@@ -251,7 +295,7 @@ func (d *Daemon) claudeProxyOn() ([]claudecfg.Conflict, error) {
 			}
 		}
 	}
-	if d.opts.ClaudeProxyAddr != "" {
+	if d.opts.ClaudeProxyAddr != "" && d.curCP() == nil {
 		cp, err := d.listenClaudeProxyOnce()
 		if err != nil {
 			undoWrite()
@@ -263,13 +307,20 @@ func (d *Daemon) claudeProxyOn() ([]claudecfg.Conflict, error) {
 		d.cpMu.Unlock()
 	}
 	if err := d.saveClaudeSwitch(true); err != nil {
-		d.stopCP()
+		if !wasOn {
+			d.stopCP()
+		}
 		undoWrite()
 		d.events.Add("claude_proxy", "switch_on_failed", "记下开关："+err.Error())
 		return nil, usererror.Wrap("打开第四道（记下开关）", err, "开关仍是关，已写的托管设置已撤掉、端口已停止监听。请重试。")
 	}
 	d.cpOn.Store(true)
-	d.events.Add("claude_proxy", "switch_on", "")
+	d.cpManaged.Store(managed)
+	mode := "只监听"
+	if managed {
+		mode = "管本机所有 Claude Code"
+	}
+	d.events.Add("claude_proxy", "switch_on", mode)
 	return nil, nil
 }
 
@@ -292,6 +343,7 @@ func (d *Daemon) claudeProxyOff() ([]string, error) {
 	}
 	d.stopCP()
 	d.cpOn.Store(false)
+	d.cpManaged.Store(false)
 	if err := d.saveClaudeSwitch(false); err != nil {
 		d.events.Add("claude_proxy", "switch_off_failed", "记下开关："+err.Error())
 		return notes, usererror.Wrap("关闭第四道（记下开关）", err, "托管设置已按记录删除、端口已停止监听；请重试，否则后台重启后会按旧的开关重新监听。")
@@ -314,7 +366,7 @@ func (d *Daemon) claudeProxyView() ClaudeProxyView {
 		return ClaudeProxyView{Note: LaunchControlOffNote}
 	}
 	st := d.claudeCodeStatus()
-	v := ClaudeProxyView{Available: true, Enabled: st.Enabled, TestMode: st.TestMode, Leftover: st.Leftover, Status: st}
+	v := ClaudeProxyView{Available: true, Enabled: st.Enabled, Managed: st.Managed, TestMode: st.TestMode, Leftover: st.Leftover, Status: st}
 	return v
 }
 
@@ -327,21 +379,26 @@ func (d *Daemon) handleClaudeProxyPut(w http.ResponseWriter, r *http.Request) {
 	// 严格解析（architect 建议改 1）：缺 enabled 或有别的字段一律 400——否则 {} 或拼错的字段名会被当成“关闭”执行。
 	var strict struct {
 		Enabled *bool `json:"enabled"`
+		Managed bool  `json:"managed"`
 	}
 	dec := json.NewDecoder(io.LimitReader(r.Body, 64<<10))
 	dec.DisallowUnknownFields()
 	if dec.Decode(&strict) != nil || strict.Enabled == nil || dec.More() {
-		writeErr(w, http.StatusBadRequest, api.ErrorBody{Error: "请求体不合法：只认 {\"enabled\": true|false}", Field: "enabled"})
+		writeErr(w, http.StatusBadRequest, api.ErrorBody{Error: "请求体不合法：只认 {\"enabled\": true|false, \"managed\": true|false}", Field: "enabled"})
 		return
 	}
-	req := ClaudeProxySetting{Enabled: *strict.Enabled}
+	req := ClaudeProxySetting{Enabled: *strict.Enabled, Managed: strict.Managed && *strict.Enabled}
 	if !d.cpAvailable() {
 		writeErr(w, http.StatusNotImplemented, api.ErrorBody{Error: usererror.New("切换第四道", "这次安装没有打开启动管控", "第四道只在打开了启动管控的安装里有。", nil).Error()})
 		return
 	}
 	if req.Enabled {
-		conf, err := d.claudeProxyOn()
+		conf, err := d.claudeProxyOn(req.Managed)
 		if err != nil {
+			if errors.Is(err, errCPManagedTest) {
+				writeErr(w, http.StatusUnprocessableEntity, api.ErrorBody{Code: api.CodeInvalid, Field: "managed", Error: err.Error()})
+				return
+			}
 			if len(conf) > 0 {
 				writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"code": api.CodeInvalid, "error": err.Error(), "conflicts": conf})
 				return

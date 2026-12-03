@@ -57,7 +57,8 @@ func (e *cpsEnv) start() *Daemon {
 
 func putCP(t *testing.T, d *Daemon, on bool) (int, []byte) {
 	t.Helper()
-	code, b, err := callRaw(d, "PUT", "/v1/settings/claude-proxy", []byte(fmt.Sprintf(`{"enabled":%v}`, on)))
+	// v0.68 的这些用例按“打开 = 管本机所有 Claude Code”写（v0.75 起要带 managed）；测试模式只能只监听。
+	code, b, err := callRaw(d, "PUT", "/v1/settings/claude-proxy", []byte(fmt.Sprintf(`{"enabled":%v,"managed":%v}`, on, on && !d.cpTestMode())))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -438,8 +439,8 @@ func TestClaudeProxyTestMode(t *testing.T) {
 	d := e.start()
 	code, b := putCP(t, d, true)
 	v := cpView(t, b)
-	if code != 200 || !v.Enabled || !v.TestMode || v.Status == nil || !v.Status.Listening || v.Status.Settings != nil || v.Status.Effective {
-		t.Fatalf("测试模式打开：%d %s", code, b)
+	if code != 200 || !v.Enabled || !v.TestMode || v.Status == nil || !v.Status.Listening || v.Status.Settings != nil || !v.Status.Effective || v.Managed {
+		t.Fatalf("测试模式打开（v0.75：只监听，端口在听就算生效）：%d %s", code, b)
 	}
 	if _, err := os.Stat(e.cs.Dir); !os.IsNotExist(err) {
 		t.Fatal("测试模式不应在分片目录里写任何东西")
@@ -590,4 +591,78 @@ func TestClaudeProxyPutStrictBody(t *testing.T) {
 	if d.cpOn.Load() {
 		t.Fatal("合法请求应能关掉")
 	}
+}
+
+// v0.75：只监听（不带 managed）不写托管设置；只监听 ↔ 管所有可以来回切，端口一直在听；重启后按分片在不在认出管所有；
+// 测试模式要求管所有回 422。
+func TestClaudeProxyListenOnly(t *testing.T) {
+	e := newCPSEnv(t)
+	d := e.start()
+	put := func(body string) (int, ClaudeProxyView, []byte) {
+		t.Helper()
+		code, b, err := callRaw(d, "PUT", "/v1/settings/claude-proxy", []byte(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v ClaudeProxyView
+		_ = json.Unmarshal(b, &v)
+		return code, v, b
+	}
+	code, v, b := put(`{"enabled":true}`)
+	if code != 200 || !v.Enabled || v.Managed || v.Status == nil || !v.Status.Listening || !v.Status.Effective || v.Status.Settings != nil {
+		t.Fatalf("只监听：%d %s", code, b)
+	}
+	if _, err := os.Stat(e.fragment()); !os.IsNotExist(err) {
+		t.Fatal("只监听不应写托管设置")
+	}
+	if l, _ := layer4(t, d); l.Effective {
+		t.Fatal("只监听不算管着本机所有 Claude Code")
+	}
+	port := v.Status.Port
+	code, v, b = put(`{"enabled":true,"managed":true}`)
+	if code != 200 || !v.Enabled || !v.Managed || v.Status.Port != port || !v.Status.Effective {
+		t.Fatalf("改成管所有：%d %s", code, b)
+	}
+	if _, err := os.Stat(e.fragment()); err != nil {
+		t.Fatal("管所有应写托管设置")
+	}
+	if err := d.Shutdown(); err != nil {
+		t.Fatal(err)
+	}
+	d = e.start()
+	if st := status(t, d).ClaudeCode; !st.Enabled || !st.Managed {
+		t.Fatalf("重启后应认出管所有：%+v", st)
+	}
+	code, v, b = put(`{"enabled":true}`)
+	if code != 200 || !v.Enabled || v.Managed || !v.Status.Listening {
+		t.Fatalf("改回只监听：%d %s", code, b)
+	}
+	if _, err := os.Stat(e.fragment()); !os.IsNotExist(err) {
+		t.Fatal("改回只监听应删掉托管设置")
+	}
+	if err := d.Shutdown(); err != nil {
+		t.Fatal(err)
+	}
+	d = e.start()
+	if st := status(t, d).ClaudeCode; !st.Enabled || st.Managed || !st.Listening {
+		t.Fatalf("重启后应仍是只监听：%+v", st)
+	}
+	if code, b := putCP(t, d, false); code != 200 {
+		t.Fatalf("%d %s", code, b)
+	}
+	e.assertOff(t, d, "关掉后")
+
+	t.Run("测试模式不能管所有", func(t *testing.T) {
+		e := newCPSEnv(t)
+		e.testOnly = true
+		e.lock.Domains = []string{resolverlock.TestDomain}
+		d := e.start()
+		code, b, _ := callRaw(d, "PUT", "/v1/settings/claude-proxy", []byte(`{"enabled":true,"managed":true}`))
+		if code != 422 || !strings.Contains(string(b), "managed") {
+			t.Fatalf("应 422：%d %s", code, b)
+		}
+		if st := status(t, d).ClaudeCode; st.Enabled {
+			t.Fatal("被拒后应仍是关")
+		}
+	})
 }

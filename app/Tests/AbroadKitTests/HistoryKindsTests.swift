@@ -18,6 +18,10 @@ import Testing
     #expect(m.history[0].text == L10n.envHistoryLine("2026-11-27T12:02:00Z", "fail", "2026-11-27T12:05:00Z"))
     #expect(m.history[0].changed == L10n.envHistoryChanged(["06 pass→fail"]))
     #expect(m.history[1].changed == nil && m.history[1].text == L10n.envHistoryLine("2026-11-27T12:00:00Z", "pass", nil))
+    // 界面用的分项（2026-12-02 改版）：总判定、保持到的时间、变了的项。
+    #expect(m.history[0].hard == "fail" && m.history[0].until == "2026-11-27T12:05:00Z")
+    #expect(m.history[0].changes == [EnvHistoryChange(id: "06", from: "pass", to: "fail")])
+    #expect(m.history[1].hard == "pass" && m.history[1].until == nil && m.history[1].changes.isEmpty)
     #expect(m.historyEmptyText == nil)
     let empty = await model { _ in json(200, #"{"entries":[]}"#) }
     #expect(empty.historyEmptyText == L10n.envHistoryEmpty)
@@ -54,4 +58,24 @@ import Testing
     await m2.load()
     #expect(m2.systemRows.isEmpty && m2.appRows.contains { $0.app == "system:apsd" })
     #expect(L10n.sharedRuleWarn("x").contains("同时影响那些应用"))
+}
+
+/// 环境检测页的时间：今天、昨天只写时刻，今年写月日，更早加年份；解析不了原样返回（2026-12-02 改版）。
+@Test func envTimeFormat() {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+    let now = ISO8601DateFormatter().date(from: "2026-12-02T06:00:00Z")! // 东京 15:00
+    #expect(L10n.envTime("2026-12-02T05:30:00Z", now: now, calendar: cal) == "今天 14:30")
+    #expect(L10n.envTime("2026-12-01T05:30:00Z", now: now, calendar: cal) == "昨天 14:30")
+    #expect(L10n.envTime("2026-11-20T00:05:00Z", now: now, calendar: cal) == "11月20日 09:05")
+    #expect(L10n.envTime("2025-03-04T00:00:00Z", now: now, calendar: cal) == "2025年3月4日 09:00")
+    #expect(L10n.envTime("2026-12-02T05:30:00.123Z", now: now, calendar: cal) == "今天 14:30")
+    #expect(L10n.envTime("不是时间", now: now, calendar: cal) == "不是时间")
+}
+
+/// 首页和菜单栏的上海时间：不跟系统时区（2026-12-03）。
+@Test func shanghaiClock() {
+    let d = ISO8601DateFormatter().date(from: "2026-12-02T17:05:00Z")! // 上海 12月3日 01:05，周四
+    #expect(L10n.shanghaiClock(d) == "01:05（12月3日 周四）")
+    #expect(L10n.shanghaiLine(d) == "上海时间：01:05（12月3日 周四）")
 }

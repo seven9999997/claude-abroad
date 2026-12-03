@@ -2,7 +2,8 @@
 // - 系统通知只有进程是打包的应用时才用（没有应用包的进程调用通知中心会直接崩溃）；
 // - 打开 Claude 只在用户点了按钮时调用：通知上的按钮，或首页、菜单的“打开 Claude”（M6-4b；条件由状态给出）。
 //   这里是打开应用的系统调用的唯一位置（源码检查固定）；
-// - 诊断包的保存面板（补齐五）：只在用户点了“导出诊断包”时弹出，只写用户选的那一个文件。
+// - 诊断包的保存面板（补齐五）：只在用户点了“导出诊断包”时弹出，只写用户选的那一个文件；
+// - “Claude Code 账号”页的“在终端中打开”（设计 10.5）：只在用户点了按钮时让系统的“终端”打开 CCAccounts 写好的脚本。
 import AbroadKit
 import AppKit
 import UniformTypeIdentifiers
@@ -81,6 +82,20 @@ final class SavePanelDiagnosticsSaver: DiagnosticsSaver {
             return .saved(fileName: url.lastPathComponent)
         } catch {
             return .failed(reason: error.localizedDescription)
+        }
+    }
+}
+
+/// 让系统的“终端”打开 .command 脚本（CCAccounts 写好的、运行后自己删掉）。不启动子进程、不用 AppleScript。
+enum TerminalLauncher {
+    @MainActor
+    static func open(_ url: URL) async -> String? {
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { return L10n.ccNoTerminal }
+        do {
+            _ = try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+            return nil
+        } catch {
+            return error.localizedDescription
         }
     }
 }

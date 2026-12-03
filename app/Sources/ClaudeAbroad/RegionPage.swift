@@ -7,30 +7,7 @@ struct RegionPage: View {
     var body: some View {
         LoadStateView(state: model.state, retry: { Task { await model.load() } }) {
             PageScroll {
-                CardSection(L10n.regionTitle, icon: "globe") {
-                    if let t = model.targetText {
-                        CardRow(alignment: .top) {
-                            IconBadge(symbol: "globe.americas.fill", tone: .pass, size: 32)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(t)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .fixedSize(horizontal: false, vertical: true)
-                                if let s = model.sourceText {
-                                    HStack(spacing: 6) {
-                                        Text(L10n.regionSource).font(.caption).foregroundStyle(.secondary)
-                                        InfoPill(text: s)
-                                    }
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    } else {
-                        CardRow {
-                            IconBadge(symbol: "globe", tone: .local, size: 32)
-                            Text(L10n.regionNone).foregroundStyle(.secondary)
-                        }
-                    }
-                }
+                hero
                 if !model.pending.isEmpty {
                     CardSection(L10n.regionPending, icon: "clock.arrow.circlepath") {
                         ForEach(Array(model.pending.enumerated()), id: \.offset) { i, p in
@@ -74,6 +51,29 @@ struct RegionPage: View {
         }
         .modifier(PageChrome(model: model))
         .task { await model.load() }
+    }
+
+    /// 总览卡片（2026-12-02 改版）：锁定的时区、语言、地区格式和来源；有待还原的项时标黄。
+    private var hero: some View {
+        let t = model.region?.target
+        let pending = model.pending.count
+        let tone: StatusTone = pending > 0 ? .checking : (t == nil ? .local : .pass)
+        let subtitle: String? = t.map { t in
+            [t.source == "exit" ? L10n.rgHeroDetailExit : L10n.rgHeroDetailManual, pending > 0 ? L10n.rgHeroPending(pending) : nil]
+                .compactMap { $0 }.joined(separator: "  ·  ")
+        } ?? (pending > 0 ? L10n.rgHeroPending(pending) : nil)
+        return HeroCard(
+            tone: tone,
+            symbol: t == nil ? "globe" : "globe.americas.fill",
+            title: t?.timezone ?? L10n.regionNone,
+            subtitle: subtitle,
+            stats: t == nil ? [] : [
+                HeroStat(label: L10n.rgStatTimezone, value: t?.timezone ?? "", tone: .pass, numeric: false),
+                HeroStat(label: L10n.rgStatLang, value: t?.lang ?? "", tone: .pass, numeric: false),
+                HeroStat(label: L10n.rgStatLocale, value: t?.locale ?? "", tone: .pass, numeric: false),
+                HeroStat(label: L10n.rgStatPending, value: "\(pending)", tone: .checking),
+            ]
+        )
     }
 
     private func fieldLabel(_ t: String) -> some View {

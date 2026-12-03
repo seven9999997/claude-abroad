@@ -183,6 +183,172 @@ public enum L10n {
     public static let envWarn = "警告项"
     public static let envRerun = "立即重新检测"
     public static let envDevice = "设备体检"
+    // Claude Code 多账号（设计 10.5，v0.74）。
+    // 各页面顶部的总览卡片（2026-12-02 改版）。
+    public static let mpHeroNone = "还没有主代理"
+    public static let mpHeroNoneDetail = "先在下面添加节点来源，再选出口节点应用"
+    public static let mpHeroApplied = "已应用"
+    public static let mpHeroSaved = "已保存，启用后生效"
+    public static func mpHeroRelays(_ n: Int) -> String { n == 0 ? "直连出口节点" : "经 \(n) 个中转" }
+    public static let mpStatSources = "节点来源"
+    public static let mpStatNodes = "可选节点"
+    public static let mpStatRelays = "中转"
+    public static let mpStatUDP = "UDP"
+    public static let exHeroNone = "还没有分流出口"
+    public static let exHeroNoneDetail = "导入 WireGuard 等配置后，可以让指定的应用走这个出口"
+    public static func exHeroAllUp(_ n: Int) -> String { "\(n) 个分流出口都可用" }
+    public static func exHeroSomeDown(_ down: Int, _ total: Int) -> String { "\(total) 个分流出口里 \(down) 个不可用" }
+    public static let exHeroUpDetail = "按应用分流的连接从这里出去；连接数实时统计"
+    public static let exHeroDownDetail = "指向不可用出口的规则会回退到主代理，见下面各出口的说明"
+    public static let exStatUp = "可用"
+    public static let exStatDown = "不可用"
+    public static let exStatTCP = "TCP 连接"
+    public static let exStatUDP = "UDP 连接"
+    public static func apHeroTitle(_ n: Int) -> String { "\(n) 个应用正在联网" }
+    public static let apHeroNone = "现在没有应用在联网"
+    public static func apHeroDetail(_ rules: Int) -> String { rules == 0 ? "还没有按应用的规则：都走默认去向" : "\(rules) 个应用设了去向，其余走默认" }
+    public static let apStatApps = "应用"
+    public static let apStatSystem = "系统进程"
+    public static let apStatRules = "已设去向"
+    public static let apStatConns = "连接"
+    public static let rgHeroDetailManual = "手动指定的地区"
+    public static let rgHeroDetailExit = "跟随主代理出口的地区"
+    public static func rgHeroPending(_ n: Int) -> String { "\(n) 项等待还原" }
+    public static let rgStatTimezone = "时区"
+    public static let rgStatLang = "语言"
+    public static let rgStatLocale = "地区格式"
+    public static let rgStatPending = "待还原"
+    public static func egHeroTitle(_ phase: String) -> String { "虚拟机：" + phase }
+    public static let egStatEngines = "引擎在运行"
+    public static let egStatUptime = "运行时间"
+    public static let egStatRestarts = "重新启动"
+    public static let egStatFailures = "失败"
+    public static func ccHeroTitle(_ n: Int) -> String { "\(n) 个 Claude Code 账号" }
+    public static let ccStatAccounts = "账号"
+    public static let ccStatLoggedIn = "已登录"
+    public static let ccStatNotLoggedIn = "还没登录"
+    public static let ccStatFallback = "caibao 兜底"
+    /// 时长：3 天 2 小时、2 小时 5 分、5 分钟、30 秒。
+    public static func duration(_ s: Int64) -> String {
+        if s >= 86400 { return "\(s / 86400) 天 \((s % 86400) / 3600) 小时" }
+        if s >= 3600 { return "\(s / 3600) 小时 \((s % 3600) / 60) 分" }
+        if s >= 60 { return "\(s / 60) 分钟" }
+        return "\(s) 秒"
+    }
+    public static let ccTitle = "Claude Code 账号"
+    public static let ccIntro = "每个账号一个数据目录（CLAUDE_CONFIG_DIR），登录、settings、历史各自独立，可以同时运行。这里只管目录和启动命令，不碰登录凭证。"
+    public static let ccDefaultBadge = "默认"
+    public static let ccDefaultNote = "不设 CLAUDE_CONFIG_DIR 时用的就是它（~/.claude 和 ~/.claude.json）"
+    public static func ccLoggedIn(_ email: String) -> String { "已登录：" + email }
+    public static let ccNotLoggedIn = "还没登录"
+    public static let ccLoginHint = "还没登录：点“在终端中打开”，在 Claude Code 里执行 /login。"
+    public static let ccCLIUsage = "命令行用法"
+    public static let ccDataDir = "数据目录"
+    public static let ccLaunch = "启动"
+    public static let ccAlias = "别名（加进 ~/.zshrc）"
+    public static let ccWrap = "套在别的工具前面"
+    public static let ccAdd = "添加账号"
+    public static let ccAddTitle = "添加 Claude Code 账号"
+    public static let ccName = "名字"
+    public static let ccNamePlaceholder = "例如 caibao"
+    public static let ccNameHelp = "1–32 个字母、数字、- 或 _；用在别名和命令里"
+    public static let ccNote = "备注"
+    public static let ccNotePlaceholder = "例如 经 caibao 用"
+    public static let ccDir = "数据目录"
+    public static let ccDirHelp = "留空就用默认的（空着时按 Tab 填入）；可以选别的位置。已存在的目录必须是你自己的、不能是符号链接"
+    public static let ccChooseDir = "选择…"
+    public static let ccCopyFrom = "复制配置"
+    public static let ccCopyNone = "不复制，从空白开始"
+    public static func ccCopyFromAccount(_ name: String) -> String { "从 " + name + " 复制" }
+    public static let ccCopyHelp = "只复制 settings.json、CLAUDE.md、keybindings.json、agents、commands、skills、output-styles；不复制登录、历史和 .claude.json。之后各账号的 settings 各自独立。"
+    public static let ccCreate = "添加"
+    public static let ccCancel = "取消"
+    public static let ccEditNote = "改备注"
+    public static let ccSave = "保存"
+    public static let ccRemove = "删除"
+    public static func ccRemoveTitle(_ name: String) -> String { "删除账号 " + name + "？" }
+    public static func ccRemoveDetail(_ dir: String) -> String { "只删记录，数据目录 " + dir + " 不会删（里面有登录和历史）。不要了可以自己在访达里删除。" }
+    public static func ccAdded(_ name: String, _ dir: String, _ copied: [String]) -> String {
+        "已添加账号 " + name + "，数据目录 " + dir + "。" + (copied.isEmpty ? "" : "复制了 " + copied.joined(separator: "、") + "。") + "第一次用先启动它、执行 /login 登录。"
+    }
+    public static func ccRemoved(_ name: String, _ dir: String) -> String { "已删除账号 " + name + " 的记录；数据目录 " + dir + " 还在。" }
+    public static let ccShowInFinder = "在访达中显示"
+    public static let ccOpenTerminal = "在终端中打开"
+    public static let ccOpenShellOnly = "只打开终端（已设好这个账号）"
+    public static let ccEditCommand = "改运行的命令…"
+    public static let ccRunsCommand = "终端里运行"
+    public static let ccCommandTitle = "在终端中打开时运行的命令"
+    public static let ccCommandHelp = "例如 claude、caibaoai run 或别的启动工具。在你的 shell 里运行（能用 ~/.zshrc 里的别名），从家目录开始；退出后窗口留在设好这个账号的 shell 里。留空就是 claude。"
+    public static let ccNoTerminal = "找不到“终端”应用"
+    public static func ccOpenTerminalFailed(_ why: String) -> String { "在终端中打开失败：" + why + "。可以复制下面的启动命令到终端里运行。" }
+    public static let ccCopy = "复制"
+    public static let ccFallbackTitle = "caibao 兜底（第四道）"
+    public static let ccFallbackSubtitle = "打开后本机代理开始监听；下面哪个账号打开了“经第四道联网”，哪个就只经它联网，别的账号照旧"
+    public static let ccFallbackListenNote = "只有处于“已启用”时这些账号能连上；回国、停用时一律连不上，不会退回本机网络。不改系统设置，别的 Claude Code 不受影响。"
+    public static let ccFallbackManagedNote = "现在是“管本机所有 Claude Code”：系统的托管设置会盖过每个账号自己的代理设置，所有账号都经它联网。要按账号选，在设置窗口里改回只监听（点“打开…”）。"
+    public static let ccFallbackOn = "已打开"
+    public static let ccFallbackOnAll = "已打开（管所有）"
+    // 每个账号的“经第四道联网”（v0.75）
+    public static let ccViaFallback = "经第四道联网"
+    public static let ccViaFallbackHelp = "改这个账号自己的 settings.json：env 里的代理变量指向本机代理 127.0.0.1:47821；关掉时还原原来的值"
+    public static let ccViaFallbackOn = "经第四道（本机代理）"
+    public static func ccViaFallbackDone(_ name: String, _ path: String) -> String {
+        "账号 \(name) 改为经第四道联网（已写进 \(path)）。已经在运行的 Claude Code 要重新打开才生效。"
+    }
+    public static func ccViaFallbackUndone(_ name: String) -> String {
+        "账号 \(name) 不再经第四道联网，settings.json 里的代理变量已还原。已经在运行的 Claude Code 要重新打开才生效。"
+    }
+    public static let ccViaFallbackNeedsSwitch = "第四道还没打开：这个账号现在连不上，先打开上面的开关"
+    public static let ccFallbackOff = "未打开"
+    public static let ccFallbackNoSwitch = "这次安装没有打开启动管控，没有第四道的开关。"
+    public static let ccEnvHint = "每个账号固定走哪条线路：在它数据目录的 settings.json 里写 env（如 HTTPS_PROXY）。环境里设了 ANTHROPIC_API_KEY 一类的变量时会盖过各账号的登录，abroad cc-account run 会拒绝启动。"
+    // 环境检测页的总览卡片和分组（2026-12-02 改版）。
+    public static let envHeroPass = "环境检测全部通过"
+    public static func envHeroFail(_ n: Int) -> String { "有 \(n) 个硬性项没通过" }
+    public static func envHeroUnknown(_ n: Int) -> String { "有 \(n) 项暂时无法判断" }
+    public static func envHeroWarn(_ n: Int) -> String { "硬性项都通过了，有 \(n) 个警告项需要留意" }
+    public static let envHeroNever = "还没有检测结果"
+    public static let envHeroNeverDetail = "启用后会自动检测，也可以现在检测一次"
+    public static func envLastRun(_ t: String) -> String { "上次检测：" + t }
+    public static func envHardPassed(_ pass: Int, _ total: Int) -> String { "硬性项 \(pass)/\(total) 通过" }
+    public static func envSectionPassed(_ pass: Int, _ total: Int) -> String { "\(pass)/\(total) 通过" }
+    public static let envHardFooter = "硬性项明确不通过时会关闭闸门，不能关掉。"
+    public static let envWarnFooter = "警告项只提示、不影响启用；关掉的项显示“已跳过”，不算通过。"
+    public static let envFixLabel = "怎么处理"
+    public static let envEmptyItems = "检测一次之后，这里会列出每一项的结果和处理办法。"
+    public static let envHistoryHardPass = "硬性项全部通过"
+    public static let envHistoryHardFail = "硬性项没通过"
+    public static let envHistoryHardOther = "硬性项无法判断"
+    public static func envHistoryUntil(_ t: String) -> String { "结果保持到 " + t }
+    /// 上海时间（2026-12-03 用户要求）：出国后 Mac 的系统时区跟着出口走，首页和菜单栏另外显示一份上海时间。只是显示，不改系统时区。
+    public static let shanghaiLabel = "上海时间"
+    public static let shanghaiCalendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        return c
+    }()
+    /// “14:05（12月3日 周四）”
+    public static func shanghaiClock(_ d: Date) -> String {
+        let c = shanghaiCalendar
+        let week = ["日", "一", "二", "三", "四", "五", "六"][c.component(.weekday, from: d) - 1]
+        return String(format: "%02d:%02d", c.component(.hour, from: d), c.component(.minute, from: d)) +
+            "（\(c.component(.month, from: d))月\(c.component(.day, from: d))日 周\(week)）"
+    }
+    public static func shanghaiLine(_ d: Date) -> String { shanghaiLabel + "：" + shanghaiClock(d) }
+    /// 把接口里的时间（RFC 3339）换成本地的短格式：今天、昨天只写时刻，今年写月日，更早写年月日。解析不了时原样返回。
+    public static func envTime(_ iso: String, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let p = ISO8601DateFormatter()
+        p.formatOptions = [.withInternetDateTime]
+        var d = p.date(from: iso)
+        if d == nil { p.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; d = p.date(from: iso) }
+        guard let d else { return iso }
+        let hm = String(format: "%02d:%02d", calendar.component(.hour, from: d), calendar.component(.minute, from: d))
+        if calendar.isDate(d, inSameDayAs: now) { return "今天 " + hm }
+        if let y = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(d, inSameDayAs: y) { return "昨天 " + hm }
+        let md = "\(calendar.component(.month, from: d))月\(calendar.component(.day, from: d))日 " + hm
+        if calendar.component(.year, from: d) == calendar.component(.year, from: now) { return md }
+        return "\(calendar.component(.year, from: d))年" + md
+    }
     public static let hardItemLocked = "硬性项不能关掉：它们明确不通过时会关闭闸门，保护不能由开关绕过"
     public static let resultPass = "通过"
     public static let resultFail = "不通过"
@@ -343,7 +509,7 @@ public enum L10n {
     public static let claudeCodeNotWritten = "托管设置没有写入"
     // v0.68：第四道是可选的开关，默认关（用户 2026-11-27）。关着写“未开启”，和“未生效”区分开。
     public static let claudeCodeOff = "未开启（默认关）：Claude Code 不经本机代理，回国后靠第一层（解析锁）和第五层（回国拦截）"
-    public static let claudeCodeTestMode = "测试模式：只监听，不写托管设置（本机真实的 Claude Code 不受影响）"
+    public static let claudeCodeTestMode = "测试模式（开发版安装）：只监听，不写托管设置；只有打开了“经第四道联网”的账号走它"
     public static let claudeCodeLeftover = "托管设置目录里还有 claude-abroad.json（被改过所以没有删，或是上一版写下的）：它会把 Claude Code 指向一个没在听的端口，请自己检查后删掉，或再执行一次下面的关闭命令"
     public static let claudeCodeConsequenceTitle = "打开的后果："
     /// 打开第四道的后果（和后台 daemon.ClaudeProxyConsequences 内容一致；命令行打开前打印同样的三句）。
@@ -352,6 +518,37 @@ public enum L10n {
         "没有处于“已启用”时，Claude Code 一律连不上，包括经本机别的代理线路启动的。",
         "关掉开关（sudo abroad claude-proxy off）或卸载才恢复。",
     ]
+    // ---- v0.76：严格管控（默认关）----
+    public static let strictTitle = "严格管控"
+    /// 打开的后果（和后台 daemon.StrictControlConsequences 逐字相同，Go 的测试对照）。
+    public static let strictConsequences = [
+        "只要不在“已启用”状态，这台 Mac 上的 Claude（桌面版、原生安装的 Claude Code）一启动就会被结束，回国时也会被结束。",
+        "Claude 的域名只能经 Claude 出国解析，回国后解析不了。",
+        "回国后，本机任何程序都连不上 Anthropic 登记的地址段，经本机别的代理线路、VPN 隧道运行的也一样。",
+        "现在就是回国状态时，打开后马上生效：正在运行的 Claude 会被结束，正在用的 Claude Code 会话会断。",
+    ]
+    public static let strictOffConsequence = "关掉后：删掉 Claude 域名解析锁、清掉回国拦截，不在“已启用”时也不再结束 Claude；本机经别的线路运行的 Claude 照常可用。"
+    public static let strictOff = "未开启（默认）：不结束 Claude、不锁 Claude 域名、回国后不拦 Anthropic 地址段；本机经别的线路运行的 Claude 照常可用"
+    public static let strictOn = "已打开：不在“已启用”时结束 Claude、锁住 Claude 域名，回国后拦掉 Anthropic 地址段"
+    public static let strictPending = "已打开，但首次准备没有完成："
+    public static let strictTurnOn = "打开严格管控…"
+    public static let strictTurnOff = "关掉严格管控…"
+    public static let strictSecondTitle = "再确认一次：打开严格管控？"
+    public static let strictSecondMessage = "打开后，只要不在“已启用”状态，Claude 一启动就会被结束，回国后 Claude 和经别的线路运行的 Claude Code 都连不上。现在是回国状态的话，正在用的 Claude Code 会话会马上断开。"
+    public static let strictSecondConfirm = "确认打开"
+    public static let strictLayerOff = "严格管控关着，这一层不起作用"
+
+    /// v0.75：只开本机代理端口时的说明（和后台 daemon.ClaudeProxyListenConsequences 内容一致）。
+    public static let claudeCodeListenConsequences = [
+        "本机代理端口 127.0.0.1:47821 开始监听，不改系统的托管设置，别的 Claude Code 照旧。",
+        "哪个账号走它，在应用的“Claude Code 账号”页给账号打开“经第四道联网”（写进那个账号自己的 settings.json）。",
+        "这些账号只在处于“已启用”时能连上，其余时候一律连不上，不会退回本机网络。",
+    ]
+    public static let claudeCodeListenOnly = "已打开，只监听：只有打开了“经第四道联网”的账号走它，别的 Claude Code 不受它管"
+    public static let claudeCodeAllTitle = "选“管所有 Claude Code”的后果："
+    public static let claudeCodeAllLabel = "管本机所有 Claude Code（写托管设置，在终端里执行）："
+    public static let claudeCodeAllCommand = "sudo abroad claude-proxy on --all"
+    public static let claudeCodeTurnAll = "管所有 Claude Code…"
     public static let claudeCodeOnLabel = "打开（在终端里执行，会先显示后果并要求确认）："
     public static let claudeCodeOffLabel = "关闭（在终端里执行）："
     public static let claudeCodeOnCommand = "sudo abroad claude-proxy on"
@@ -616,7 +813,10 @@ extension L10n {
         case let .ruleListRemove(kind, item): return "规则名单（\(kind)）去掉 \(item)"
         case let .udp443(on): return on ? "拦截 UDP 443" : "不再拦截 UDP 443"
         case let .allowLAN(on): return on ? "打开“允许局域网”" : "关掉“允许局域网”"
-        case let .claudeProxy(on): return on ? "打开第四道（Claude Code 的本机代理）" : "关掉第四道（Claude Code 的本机代理）"
+        case let .claudeProxy(on, all):
+            if !on { return "关掉第四道（Claude Code 的本机代理）" }
+            return all ? "让第四道管本机所有 Claude Code（写托管设置）" : "打开第四道（只开本机代理端口）"
+        case let .strictControl(on): return on ? "打开严格管控" : "关掉严格管控"
         }
     }
     /// 确认框里的现状和后果（不含后台给的预览）。
@@ -634,7 +834,8 @@ extension L10n {
         case .exitRemove: return ["规则里引用它的应用会回到主代理。"]
         case .appSet, .appRemove, .ruleListAdd, .ruleListRemove, .udp443: return ["改的是分流规则：放松保护的改动要本人授权。"]
         case let .allowLAN(on): return on ? ["现在：关。打开后，局域网里的设备（打印机、NAS、路由器后台）可以直连。"] : ["关掉后更严：局域网地址也一律走代理或拦截。"]
-        case let .claudeProxy(on): return on ? claudeCodeConsequences : [privClaudeProxyOff]
+        case let .claudeProxy(on, all): return on ? (all ? claudeCodeConsequences : claudeCodeListenConsequences) : [privClaudeProxyOff]
+        case let .strictControl(on): return on ? strictConsequences : [strictOffConsequence]
         }
     }
 }

@@ -66,14 +66,22 @@ const usage = `用法：abroad [--json] [--yes] [--socket <路径>] <子命令> 
   rules nofake ls | add <域名>… | rm <域名>…     不分配假地址的名单（添加是放松，需要 sudo；Claude 的域名和置顶域名加不进）
   check history [clear]                          环境检测的历史（最新的在前，每条标出变了的项）；clear 清空
   lan show | on | off                            允许局域网（默认开；关掉后局域网里的打印机、NAS、投屏、共享都连不上；从关到开需要 sudo）
-  claude-proxy show                              第四道（Claude Code 的本机代理）：默认关；打开后这台 Mac 上所有 Claude Code 只经本机代理联网
-  sudo abroad claude-proxy on                    打开第四道（先显示后果并要求确认）
+  claude-proxy show                              第四道（Claude Code 的本机代理）：默认关
+  sudo abroad claude-proxy on [--all]            打开第四道：只开本机代理端口，哪个账号走它在应用的账号页选；--all 同时写托管设置、管这台 Mac 上所有 Claude Code（先显示后果并要求确认）
   sudo abroad claude-proxy off                   关闭第四道（删掉写下的托管设置、停止监听）
+  strict show                                    严格管控：默认关；打开后不在“已启用”时结束 Claude、锁 Claude 域名、回国后拦 Anthropic 地址段
+  sudo abroad strict on                          打开严格管控（显示后果，要确认两次）
+  sudo abroad strict off                         关闭严格管控（删解析锁、清回国拦截、不再结束 Claude）
   region show | set <时区> <语言> [--locale <地区格式>] | auto      地区（地区会变时需要 sudo 和确认）
   engine ls | install <名字> | rollback <名字>
   launchguard                      启动管控：现在是否允许启动 Claude、四层是否生效
   diagnostics [--include-domains]  诊断包（脱敏；--include-domains 才带 Claude 访问过的域名清单）
   domains | domains clear          Claude 访问过的、不在内置 Claude 域名之下的域名（只观察）| 清空
+  cc-account ls                    Claude Code 账号（每个账号一个数据目录、各自的登录和 settings；不经后台服务）
+  cc-account add <名字> [--dir <路径>] [--copy-from <名字>|default] [--note <备注>]   新建（目录默认 ~/.claude-<名字>）
+  cc-account note <名字> <备注> | rm <名字>        改备注 | 删记录（不删数据目录）
+  cc-account env <名字>            打印 export CLAUDE_CONFIG_DIR=…（可以 eval "$(abroad cc-account env <名字>)"）
+  cc-account run <名字> [-- <命令> [参数…]]       用这个账号执行命令；不带命令时用记录的启动命令，例如 abroad cc-account run caibao -- caibaoai run
 
 首次使用：sudo abroad main add-source … → sudo abroad main use <节点> → sudo abroad main apply → abroad up
 
@@ -96,6 +104,7 @@ type app struct {
 	ctx            context.Context
 	route          string        // 当前子命令对应的路由 ID
 	lines          *bufio.Reader // 读终端的共用缓冲（同一次运行里连续读几行时不能各建一个，v0.72）
+	ccDeps         *ccDeps       // 只给测试：cc-account 用的家目录、环境变量和执行命令
 }
 
 // readLine 从标准输入读一行（共用一个缓冲：回国时先问第四道、再要确认词，两行不能被第一次读取吞掉）。
@@ -128,6 +137,10 @@ func (a *app) run(args []string) int {
 	var rest []string
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
+		case "--":
+			// 后面原样交给子命令（cc-account run 要执行的命令可能带 --json、--yes 之类的参数）。
+			rest = append(rest, args[i:]...)
+			i = len(args)
 		case "--json":
 			a.json = true
 		case "--yes", "-y":

@@ -13,9 +13,7 @@ struct MainProxyPage: View {
 
     var body: some View {
         PageScroll {
-            if let v = model.view, v.selected != nil {
-                activeChainBox(v)
-            }
+            hero
             sourcesBox
             addBox
             selectBox
@@ -41,39 +39,45 @@ struct MainProxyPage: View {
         Binding(get: { model.terminal != nil }, set: { if !$0 { Task { await model.dismissTerminal() } } })
     }
 
-    /// 当前主代理链路可视化卡片（原型 .hops）。
-    @ViewBuilder private func activeChainBox(_ v: DaemonMainProxyView) -> some View {
-        let chainNodes = v.chain ?? []
-        let hops = chainNodes.isEmpty ? (v.selected.map { [$0] } ?? []) : chainNodes
-        CardSection(L10n.mainProxyTitle, icon: "star.circle.fill") {
-            if v.applied {
-                StatusBadge(tone: .pass, text: L10n.applySaved)
-            } else {
-                StatusBadge(tone: .checking, text: L10n.applySaved)
-            }
-        } content: {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    hopTile(symbol: "laptopcomputer", subtitle: L10n.homeTab, title: L10n.appName, highlight: false)
-                    ForEach(Array(hops.enumerated()), id: \.offset) { idx, hop in
-                        Image(systemName: "arrow.right")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                        let isExit = idx == hops.count - 1
-                        hopTile(
-                            symbol: isExit ? "globe.americas.fill" : "point.3.connected.trianglepath.dotted",
-                            subtitle: hop.type,
-                            title: hop.name,
-                            highlight: isExit
-                        )
+    /// 总览卡片（2026-12-02 改版）：当前出口节点和是否已应用，卡片里是链路图，下面是来源、节点、中转、UDP。
+    private var hero: some View {
+        let v = model.view
+        let sel = v?.selected
+        let chain = v?.chain ?? []
+        let hops = chain.isEmpty ? (sel.map { [$0] } ?? []) : chain
+        let relays = max(0, hops.count - 1)
+        let tone: StatusTone = sel == nil ? .local : (v?.applied == true ? .pass : .checking)
+        let subtitle: String = sel == nil ? L10n.mpHeroNoneDetail
+            : [(v?.applied == true ? L10n.mpHeroApplied : L10n.mpHeroSaved), sel?.type.uppercased(), L10n.mpHeroRelays(relays)]
+                .compactMap { $0 }.joined(separator: "  ·  ")
+        let udp = sel.flatMap { s in model.nodes.first(where: { $0.id == s.id })?.udpLabel } ?? sel?.udp.map { L10n.udpLabel($0) } ?? ""
+        let stats = [
+            HeroStat(label: L10n.mpStatSources, value: "\(model.sources.count)", tone: .pass),
+            HeroStat(label: L10n.mpStatNodes, value: "\(model.nodes.count)", tone: .pass),
+            HeroStat(label: L10n.mpStatRelays, value: "\(relays)", tone: .local),
+            HeroStat(label: L10n.mpStatUDP, value: udp, tone: udp.isEmpty ? nil : .local, numeric: false),
+        ]
+        return HeroCard(tone: tone, symbol: sel == nil ? "star" : "star.fill", title: sel?.name ?? L10n.mpHeroNone, subtitle: subtitle, stats: stats) {
+            EmptyView()
+        } extra: {
+            if !hops.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            hopTile(symbol: "laptopcomputer", subtitle: L10n.homeTab, title: L10n.appName, highlight: false)
+                            ForEach(Array(hops.enumerated()), id: \.offset) { idx, hop in
+                                Image(systemName: "arrow.right")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.tertiary)
+                                let isExit = idx == hops.count - 1
+                                hopTile(symbol: isExit ? "globe.americas.fill" : "point.3.connected.trianglepath.dotted",
+                                        subtitle: hop.type, title: hop.name, highlight: isExit)
+                            }
+                        }
                     }
-                }
-                .padding(14)
-            }
-            if let note = v.note, !note.isEmpty {
-                RowSeparator()
-                CardRow {
-                    Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if let note = v?.note, !note.isEmpty {
+                        Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         }
@@ -97,7 +101,7 @@ struct MainProxyPage: View {
         .padding(.vertical, 8)
         .background(
             RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(highlight ? Palette.toneSoft(.pass) : Palette.graySoft)
+                .fill(highlight ? Palette.toneSoft(.pass) : Palette.box)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 9, style: .continuous)

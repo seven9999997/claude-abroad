@@ -171,8 +171,8 @@ func TestRouteCoverage(t *testing.T) {
 	}
 	// 帮助里每个敏感子命令都带 sudo（帮助和路由表的级别一致）。
 	for _, c := range commands {
-		if c.later != "" || routeLevel(c.route) != api.Sensitive {
-			continue
+		if c.later != "" || c.route == "" || routeLevel(c.route) != api.Sensitive {
+			continue // 没有路由的（cc-account）不经过后台服务，run 里也不做本地的 sudo 检查
 		}
 		line := "sudo abroad " + strings.Join(c.path, " ")
 		if !strings.Contains(usage, line) {
@@ -182,6 +182,8 @@ func TestRouteCoverage(t *testing.T) {
 }
 
 // 验收 h：源码检查。cmd/abroad 不执行外部命令、不写文件；读文件只在 readInput（用户给的输入）；
+// 唯一的例外是 ccaccount.go（设计 10.5，v0.74）：Claude Code 多账号以当前用户读写自己的记录（文件操作都在
+// internal/ccaccounts 里），run 按账号执行用户给的命令；它拒绝以 root 运行（TestCCAccountRefusesRoot）。
 // 本地的 sudo 判断来自路由表（routeLevel 用 daemon.RouteTable，没有另写一张敏感子命令的表）。
 func TestSourceRules(t *testing.T) {
 	fset := token.NewFileSet()
@@ -205,6 +207,9 @@ func TestSourceRules(t *testing.T) {
 		}
 		for _, im := range af.Imports {
 			path, _ := strconv.Unquote(im.Path.Value)
+			if f == "ccaccount.go" && (path == "os/exec" || path == "claude-abroad/internal/ccaccounts") {
+				continue
+			}
 			switch {
 			case path == "os/exec" || path == "plugin" || path == "unsafe" || path == "net/http":
 				t.Errorf("%s 引入了 %s", f, path)

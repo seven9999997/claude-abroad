@@ -26,7 +26,7 @@ let exitsJSON = "{\"exits\":[{\"tag\":\"wg\",\"kind\":\"wireguard\",\"server\":\
             case "/v1/rules?format=json": return json(200, "{\"default\":\"proxy:main\",\"rules\":[],\"offline_allow\":[],\"local_domains\":[],\"pinned_extra\":[],\"block_udp_443\":false}")
             case "/v1/apps": return json(200, "{\"apps\":[]}")
             case "/v1/envcheck/settings": return json(200, "{\"disabled\":[]}")
-            case "/v1/envcheck": return json(200, "{\"at\":\"2026-11-22T00:00:00Z\",\"hard\":\"pass\",\"items\":[]}")
+            case "/v1/envcheck": return json(200, "{\"last\":{\"at\":\"2026-11-22T00:00:00Z\",\"hard\":\"pass\",\"items\":[]},\"disabled\":{}}")
             case "/v1/region": return json(200, "{}")
             case "/v1/engines": return json(200, "{\"reachable\":false,\"boot_changed\":false,\"engines\":[]}")
             default: return json(404, "{\"error\":\"没有\",\"code\":\"not_found\"}")
@@ -194,6 +194,8 @@ let rulesDocJSON = "{\"default\":\"proxy:main\",\"rules\":[{\"app\":\"com.exampl
 // ---- d：环境检测 ----
 
 let envJSON = "{\"at\":\"2026-11-22T00:00:00Z\",\"hard\":\"fail\",\"items\":[{\"id\":\"01\",\"name\":\"出口 IP\",\"level\":\"hard\",\"result\":\"pass\"},{\"id\":\"06\",\"name\":\"IPv6\",\"level\":\"hard\",\"result\":\"fail\",\"detail\":\"连上了只有 IPv6 的地址\",\"fix\":\"关掉 IPv6\"},{\"id\":\"07\",\"name\":\"DNS\",\"level\":\"hard\",\"result\":\"unknown\"},{\"id\":\"15\",\"name\":\"shell 配置\",\"level\":\"warn\",\"result\":\"skipped\",\"detail\":\"已跳过（在设置里关掉了）\"},{\"id\":\"16\",\"name\":\"时区\",\"level\":\"warn\",\"result\":\"pass\"}]}"
+/// GET /v1/envcheck 的应答：外面包一层 last（还没跑过时为 null）和 disabled；POST /v1/envcheck/run 直接是报告。
+let envGetJSON = "{\"last\":\(envJSON),\"disabled\":{\"15\":true}}"
 
 @MainActor
 @Test func envPage() async throws {
@@ -206,7 +208,7 @@ let envJSON = "{\"at\":\"2026-11-22T00:00:00Z\",\"hard\":\"fail\",\"items\":[{\"
             let o = try! JSONSerialization.jsonObject(with: req.body!) as! [String: [String]]
             disabled.v = o["disabled"]!
             return json(200, String(decoding: req.body!, as: UTF8.self))
-        case ("GET", "/v1/envcheck"): return json(200, envJSON)
+        case ("GET", "/v1/envcheck"): return json(200, envGetJSON)
         case ("POST", "/v1/envcheck/run"): ran.v = true; return json(200, envJSON.replacingOccurrences(of: "\"fail\",\"detail\"", with: "\"pass\",\"detail\""))
         default: return json(404, "{}")
         }
@@ -230,6 +232,22 @@ let envJSON = "{\"at\":\"2026-11-22T00:00:00Z\",\"hard\":\"fail\",\"items\":[{\"
     await m.rerun()
     #expect(ran.v && m.hardRows[1].result == "pass")
     #expect(m.deviceCheckText == L10n.deviceCheckHint) // M6-6a：没跑过时是提示
+}
+
+/// 还没跑过检测时后台给 {"last":null}：页面正常显示空表，不能报“读不懂后台服务的应答”。
+@MainActor
+@Test func envPageNeverRun() async throws {
+    let t = FakeTransport { req in
+        switch (req.method, req.path) {
+        case ("GET", "/v1/envcheck/settings"): return json(200, "{\"disabled\":[]}")
+        case ("GET", "/v1/envcheck"): return json(200, "{\"disabled\":{},\"last\":null}")
+        default: return json(404, "{}")
+        }
+    }
+    let m = EnvModel(client: APIClient(transport: t))
+    await m.load()
+    #expect(m.notice == nil && m.hardRows.isEmpty && m.warnRows.isEmpty && m.hard == "")
+    if case .failed = m.state { Issue.record("还没跑过检测不该报错：\(m.state)") }
 }
 
 // ---- e：地区 ----
@@ -301,7 +319,7 @@ let envJSON = "{\"at\":\"2026-11-22T00:00:00Z\",\"hard\":\"fail\",\"items\":[{\"
                 : json(200, "{\"reachable\":false,\"boot_changed\":false,\"engines\":[]}")
         case "/v1/status": return json(200, statusJSON(state: "ENABLED", gate: true, security: true))
         case "/v1/envcheck/settings": return json(200, "{\"disabled\":[]}")
-        case "/v1/envcheck": return json(200, envJSON)
+        case "/v1/envcheck": return json(200, envGetJSON)
         case "/v1/restore/preview": return json(200, "{\"processes\":[{\"pid\":7100,\"app\":\"Claude 桌面版\",\"cmd\":\"/Applications/Claude.app\"}],\"unverified\":[{\"pid\":7300,\"app\":\"claude\",\"cmd\":\"\",\"note\":\"签名查不到\"}],\"will_kill\":true}")
         default: return json(404, "{}")
         }
@@ -388,7 +406,7 @@ let envJSON = "{\"at\":\"2026-11-22T00:00:00Z\",\"hard\":\"fail\",\"items\":[{\"
         switch (req.method, req.path) {
         case ("GET", "/v1/envcheck/settings"): return json(200, "{\"disabled\":[\(disabled.v.map { "\"\($0)\"" }.joined(separator: ","))]}")
         case ("PUT", "/v1/envcheck/settings"): return json(200, String(decoding: req.body!, as: UTF8.self))
-        case ("GET", "/v1/envcheck"): return json(200, envJSON)
+        case ("GET", "/v1/envcheck"): return json(200, envGetJSON)
         default: return json(404, "{}")
         }
     }

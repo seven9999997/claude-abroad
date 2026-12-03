@@ -7,6 +7,7 @@ struct EnginesPage: View {
     var body: some View {
         LoadStateView(state: model.state, retry: { Task { await model.load() } }) {
             PageScroll {
+                hero
                 CardSection(L10n.vmSection, icon: "desktopcomputer") {
                     if let m = model.view?.vmManager {
                         CardRow {
@@ -54,7 +55,7 @@ struct EnginesPage: View {
                         RowSeparator()
                         CardRow {
                             RowLabel(title: L10n.vmUptime)
-                            InfoPill(text: L10n.seconds(v.uptimeS ?? 0), monospaced: true)
+                            InfoPill(text: L10n.duration(v.uptimeS ?? 0), monospaced: true)
                         }
                         if v.bootChanged {
                             RowSeparator()
@@ -77,6 +78,32 @@ struct EnginesPage: View {
             }
         }
         .task { await model.load() }
+    }
+
+    /// 总览卡片（2026-12-02 改版）：虚拟机状态，下面是引擎、运行时间、重新启动和失败次数。
+    private var hero: some View {
+        let v = model.view
+        let m = v?.vmManager
+        let engines = v?.engines ?? []
+        let running = engines.filter { engineTone($0.state) == .pass }.count
+        // 有管理状态时按它（回国后“不需要”不是故障）；没有时看虚拟机能不能连上。
+        let tone: StatusTone = m.map { vmTone($0.phase) } ?? (v?.reachable == true ? .pass : .local)
+        let title = m.map { L10n.egHeroTitle(L10n.vmPhaseName($0.phase)) } ?? (model.vmText ?? L10n.egHeroTitle(L10n.vmPhaseName("running")))
+        let subtitle = model.vmText != nil ? (m == nil ? nil : model.vmText)
+            : [v?.version, v?.kernel].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "  ·  ")
+        return HeroCard(
+            tone: tone,
+            symbol: "desktopcomputer",
+            fraction: engines.isEmpty ? 1 : Double(running) / Double(engines.count),
+            title: title,
+            subtitle: (subtitle ?? "").isEmpty ? nil : subtitle,
+            stats: model.vmText != nil ? [] : [
+                HeroStat(label: L10n.egStatEngines, value: "\(running)/\(engines.count)", tone: .pass),
+                HeroStat(label: L10n.egStatUptime, value: v?.uptimeS.map { L10n.duration($0) } ?? "", tone: .local, numeric: false, dimWhenZero: false),
+                HeroStat(label: L10n.egStatRestarts, value: "\(m?.restarts ?? 0)", tone: .checking),
+                HeroStat(label: L10n.egStatFailures, value: "\(m?.failures ?? 0)", tone: .blocked),
+            ]
+        )
     }
 
     private func vmTone(_ phase: String) -> StatusTone {

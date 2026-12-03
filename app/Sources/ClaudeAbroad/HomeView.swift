@@ -60,19 +60,8 @@ struct HomeView: View {
     private var hero: some View {
         let tone = model.phase.tone
         return HStack(alignment: .top, spacing: 20) {
-            ZStack {
-                Circle()
-                    .fill(Palette.toneSoft(tone))
-                    .frame(width: 58, height: 58)
-                Circle()
-                    .fill(Palette.box)
-                    .frame(width: 44, height: 44)
-                    .overlay(Circle().strokeBorder(Palette.toneLine(tone), lineWidth: 1.5))
-                Image(systemName: model.phase.symbol)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(Palette.tone(tone))
-            }
-            .accessibilityHidden(true)
+            ScoreRing(tone: tone, fraction: 1, symbol: model.phase.symbol, label: model.phase.title)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center, spacing: 10) {
@@ -93,16 +82,7 @@ struct HomeView: View {
         }
         .padding(.horizontal, 22)
         .padding(.vertical, 20)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Palette.box)
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.toneSoft(tone)))
-                .shadow(color: Palette.cardShadow, radius: 10, x: 0, y: 3)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Palette.toneLine(tone), lineWidth: 1)
-        )
+        .heroBackground(tone)
     }
 
     /// 主代理出口、地区与 UDP 指标网格（原型 .hero .kv）。
@@ -129,6 +109,13 @@ struct HomeView: View {
                 factTile(L10n.region) {
                     Text(t.timezone + L10n.listSeparator + t.lang)
                         .font(.system(size: 13, weight: .semibold))
+                }
+            }
+            factTile(L10n.shanghaiLabel) {
+                TimelineView(.everyMinute) { ctx in
+                    Text(L10n.shanghaiClock(ctx.date))
+                        .font(.system(size: 13, weight: .semibold))
+                        .monospacedDigit()
                 }
             }
             if let udp = model.status?.mainUdp {
@@ -199,10 +186,11 @@ struct HomeView: View {
                 if !items.isEmpty {
                     CardSection(L10n.envTitle, icon: "checkmark.shield") {
                         ForEach(Array(items.enumerated()), id: \.element.id) { i, it in
-                            if i > 0 { RowSeparator() }
+                            if i > 0 { RowSeparator(inset: 52) }
                             CardRow(verticalPadding: 8) {
                                 let tone = StatusTone.checkResult(it.result)
-                                StatusMark(tone: tone, label: EnvModel.resultTitle(it.result), size: 18)
+                                IconBadge(symbol: StatusMark.symbol(tone), tone: tone, size: 24)
+                                    .accessibilityLabel(Text(EnvModel.resultTitle(it.result)))
                                 Text(it.id)
                                     .font(.system(size: 11, design: .monospaced))
                                     .foregroundStyle(.tertiary)

@@ -22,6 +22,9 @@ struct MenuContent: View {
         if let t = model.status?.region?.target, model.reachable {
             Text(L10n.regionLine(t.timezone, t.lang))
         }
+        TimelineView(.everyMinute) { ctx in
+            Text(L10n.shanghaiLine(ctx.date))
+        }
         if let s = model.stalledNote {
             Text(s)
         }

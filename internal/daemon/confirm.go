@@ -169,9 +169,13 @@ type ConfirmNeeded struct {
 
 func (d *Daemon) preview(ctx context.Context) (claudeproc.Preview, error) {
 	if d.opts.Sys.Claude == nil {
-		return claudeproc.Preview{Processes: []claudeproc.Target{}, WillKill: true}, nil
+		return claudeproc.Preview{Processes: []claudeproc.Target{}, WillKill: d.strictKillOK()}, nil
 	}
-	return d.opts.Sys.Claude.Preview(ctx)
+	p, err := d.opts.Sys.Claude.Preview(ctx)
+	if err == nil && !d.strictKillOK() { // v0.76：严格管控关时回国不结束 Claude（清单照常列出）
+		p.WillKill = false
+	}
+	return p, err
 }
 
 // handleRestore 是两步的恢复（m4-plan v2.3 决定 5）：状态已经是 RESTORED 时直接返回；

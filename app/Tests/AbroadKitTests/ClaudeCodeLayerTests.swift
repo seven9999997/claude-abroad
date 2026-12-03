@@ -26,21 +26,21 @@ private func settingsCC(_ cc: String?) async -> SettingsModel {
 
 @MainActor
 @Test func claudeCodeEffective() async {
-    let m = await settingsCC(#"{"enabled":true,"settings":{"written":true,"effective":true},"listening":true,"port":47821,"effective":true}"#)
+    let m = await settingsCC(#"{"enabled":true,"managed":true,"settings":{"written":true,"effective":true},"listening":true,"port":47821,"effective":true}"#)
     #expect(m.claudeCodeText == L10n.claudeCodeEffective + "\n" + L10n.claudeCodeScope)
     #expect(m.claudeCodeWarn == false)
 }
 
 @MainActor
 @Test func claudeCodeNotWritten() async {
-    let m = await settingsCC(#"{"enabled":true,"settings":{"written":false,"effective":false},"listening":true,"port":47821,"effective":false}"#)
+    let m = await settingsCC(#"{"enabled":true,"managed":true,"settings":{"written":false,"effective":false},"listening":true,"port":47821,"effective":false}"#)
     #expect(m.claudeCodeText == L10n.claudeCodeNotWritten + "\n" + L10n.claudeCodeScope)
     #expect(m.claudeCodeWarn == false)
 }
 
 @MainActor
 @Test func claudeCodeNotEffective() async {
-    let m = await settingsCC(#"{"enabled":true,"settings":{"written":true,"effective":false,"problem":"unreadable"},"listening":false,"listen_error":"端口被别的程序占着或不能监听","effective":false}"#)
+    let m = await settingsCC(#"{"enabled":true,"managed":true,"settings":{"written":true,"effective":false,"problem":"unreadable"},"listening":false,"listen_error":"端口被别的程序占着或不能监听","effective":false}"#)
     #expect(m.claudeCodeText.hasPrefix(L10n.claudeCodeNotEffective + "：" + L10n.claudeCodeProblem("unreadable") + "；" + L10n.claudeCodePortDown))
     #expect(m.claudeCodeText.hasSuffix(L10n.claudeCodeScope))
     #expect(m.claudeCodeWarn)
@@ -48,7 +48,7 @@ private func settingsCC(_ cc: String?) async -> SettingsModel {
 
 @MainActor
 @Test func claudeCodeConflicts() async {
-    let m = await settingsCC(#"{"enabled":true,"settings":{"written":true,"effective":false,"conflicts":[{"file":"managed-settings.json","var":"HTTPS_PROXY"},{"file":"bad.json","var":""}]},"listening":true,"effective":false}"#)
+    let m = await settingsCC(#"{"enabled":true,"managed":true,"settings":{"written":true,"effective":false,"conflicts":[{"file":"managed-settings.json","var":"HTTPS_PROXY"},{"file":"bad.json","var":""}]},"listening":true,"effective":false}"#)
     #expect(m.claudeCodeText.contains(L10n.claudeCodeConflicts(["managed-settings.json：HTTPS_PROXY", "bad.json：" + L10n.claudeCodeUnparsable])))
     #expect(m.claudeCodeWarn)
 }
@@ -68,10 +68,10 @@ private func settingsCC(_ cc: String?) async -> SettingsModel {
     #expect(!m.claudeCodeText.contains(L10n.claudeCodeNotEffective))
     #expect(m.claudeCodeWarn == false)
     #expect(m.claudeCodeSwitchShown)
-    #expect(m.claudeCodeCommands.map(\.command) == ["sudo abroad claude-proxy on", "sudo abroad claude-proxy off"])
-    #expect(m.claudeCodeCommands.map(\.command) == [L10n.claudeCodeOnCommand, L10n.claudeCodeOffCommand])
+    #expect(m.claudeCodeCommands.map(\.command) == ["sudo abroad claude-proxy on", "sudo abroad claude-proxy on --all", "sudo abroad claude-proxy off"])
+    #expect(m.claudeCodeCommands.map(\.command) == [L10n.claudeCodeOnCommand, L10n.claudeCodeAllCommand, L10n.claudeCodeOffCommand])
     let c = m.claudeCodeConsequenceText
-    for s in L10n.claudeCodeConsequences { #expect(c.contains(s)) }
+    for s in L10n.claudeCodeConsequences + L10n.claudeCodeListenConsequences { #expect(c.contains(s)) }
     #expect(c.contains("所有 Claude Code") && c.contains("已启用") && c.contains("别的代理线路") && c.contains("卸载"))
 }
 

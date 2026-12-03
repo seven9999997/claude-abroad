@@ -91,8 +91,11 @@ payload_check() {
   fi
   if [ -x "${SRC}/bin/abroadd" ] && [ "${M6I_MODE}" != test ]; then
     # 用公共函数（先存下输出再判断）：abroadd -h 的退出码是 2，直接接管道在 pipefail 下会误报“不是开发构建”
-    ab_dev_flags_missing "${SRC}/bin/abroadd" --dev-fake-claude-dir --dev-resolver-test-domain >/dev/null ||
-      reasons+=("${SRC}/bin/abroadd 不是开发构建（认不出 --dev-fake-claude-dir）：请用 scripts/dev/integrity-build.sh --dev 构建")
+    # v0.76：开发构建、正式版（发布构建）都能装。开发构建要两个开发参数都认得；发布构建一个开发参数都没有。
+    if ab_dev_flags_present "${SRC}/bin/abroadd" >/dev/null; then
+      ab_dev_flags_missing "${SRC}/bin/abroadd" --dev-fake-claude-dir --dev-resolver-test-domain >/dev/null ||
+        reasons+=("${SRC}/bin/abroadd 是开发构建，但认不出 --dev-fake-claude-dir 或 --dev-resolver-test-domain：请重新构建")
+    fi
     [ -f "${SRC}/build.json" ] && [ "$("${SRC}/bin/abroadd" --version 2>/dev/null)" = "$(cat "${SRC}/build.json")" ] ||
       reasons+=("${SRC}/bin/abroadd --version 和 build.json 不一致：请重新构建")
   fi
@@ -120,7 +123,15 @@ D_ARGS=("${INST}/bin/abroadd" --state-dir "${STATE}/abroadd" --vm-dir "${STATE}/
   --vm-exec "${INST}/bin/abroad-vm" --vm-user "${M6I_USER}" --vm-arg="--image-dir=${INST}/image"
   --vm-arg="--direct-sock=${STATE}/vm/direct.sock" --vm-arg=--direct-peer-uid=0
   --integrity-manifest "${INST}/integrity.json" --integrity-base "${INST}"
-  --launch-control --dev-fake-claude-dir "${INST}/fake-claude" --dev-resolver-test-domain)
+  --launch-control)
+# v0.76：正式版（payload 里的 abroadd 没有任何开发参数）不带开发参数——管的是真实的 Claude、真实的域名和地址段，
+# 但严格管控默认关，装上后不结束 Claude、不锁域名、不拦地址段，要用户在应用或命令行里确认两次才打开。
+M6I_RELEASE=0
+if [ "${M6I_MODE}" != test ] && [ -x "${SRC}/bin/abroadd" ] && ! ab_dev_flags_present "${SRC}/bin/abroadd" >/dev/null; then
+  M6I_RELEASE=1
+else
+  D_ARGS+=(--dev-fake-claude-dir "${INST}/fake-claude" --dev-resolver-test-domain)
+fi
 
 precheck() {
   local reasons=() f
@@ -548,32 +559,36 @@ if [ "${M6I_MODE}" = real ]; then
   for _ in $(seq 1 15); do
     st=$(curl -sS -m 10 --unix-socket "${API}" http://abroadd/v1/status 2>/dev/null || echo '{}')
     chk=$(printf '%s' "${st}" | /usr/bin/python3 -I -c 'import json,sys
-d=json.load(sys.stdin); p=d.get("prepare") or {}; i=d.get("integrity") or {}
-print(d.get("state",""), "prepare=%s" % p.get("done"), "integrity=%s/%s" % (i.get("checked"), i.get("ok")))' 2>/dev/null)
-    [ "${chk}" = "RESTORED prepare=True integrity=True/True" ] && break
+d=json.load(sys.stdin); s=d.get("strict_control") or {}; i=d.get("integrity") or {}
+print(d.get("state",""), "strict=%s" % s.get("on"), "integrity=%s/%s" % (i.get("checked"), i.get("ok")))' 2>/dev/null)
+    [ "${chk}" = "RESTORED strict=False integrity=True/True" ] && break
     sleep 1
   done
   m6i_log "abroadd 已起来：${chk}"
   case "${chk}" in
-    "RESTORED prepare=True integrity=True/True") ;;
-    *) m6i_die "abroadd 的状态不对（应为 RESTORED、首次准备完成、完整性校验通过）：${chk}" ;;
+    "RESTORED strict=False integrity=True/True") ;;
+    *) m6i_die "abroadd 的状态不对（应为 RESTORED、严格管控关、完整性校验通过）：${chk}" ;;
   esac
-  # M6-11b：装上即生效——回国拦截已加载（开发构建只管测试目标：测试段），只读核对，不改任何东西
+  # M6-11b（v0.76 改）：严格管控默认关——装上后回国拦截不加载、锚点是空的（只读核对，不改任何东西）
   rb=$(printf '%s' "${st}" | /usr/bin/python3 -I -c 'import json,sys
-r=(json.load(sys.stdin).get("return_block") or {}); print("on=%s active=%s test=%s nets=%s" % (r.get("on"), r.get("active"), r.get("test"), ",".join(r.get("nets") or [])))' 2>/dev/null)
+r=(json.load(sys.stdin).get("return_block") or {}); print("on=%s active=%s" % (r.get("on"), r.get("active")))' 2>/dev/null)
   m6i_log "回国拦截：${rb}"
-  [ "${rb}" = "on=True active=True test=True nets=${M6I_RB_NETS}" ] || m6i_die "回国拦截应已生效且是测试段（${M6I_RB_NETS}）：${rb}"
+  [ "${rb}" = "on=False active=False" ] || m6i_die "严格管控关着时回国拦截不应加载：${rb}"
   anchor=$(pfctl -a "${M6I_ANCHOR}" -s rules 2>/dev/null)
   m6i_log "锚点里的规则：${anchor}"
-  [ "${anchor}" = "${M6I_RB_RULES}" ] || m6i_die "锚点里应恰好是测试段的两条回国拦截：${anchor}"
+  [ -z "${anchor}" ] || m6i_die "严格管控关着时锚点应是空的：${anchor}"
 else
-  m6i_say QUERY "curl --unix-socket ${API} http://abroadd/v1/status（应为 RESTORED、prepare.done、integrity.ok）"
-  m6i_say QUERY "curl --unix-socket ${API} http://abroadd/v1/status（return_block 应为 on、active、test，nets=${M6I_RB_NETS}）"
+  m6i_say QUERY "curl --unix-socket ${API} http://abroadd/v1/status（应为 RESTORED、strict_control.on 为假、integrity.ok）"
+  m6i_say QUERY "curl --unix-socket ${API} http://abroadd/v1/status（return_block 应为 on、active 都为假）"
   m6i_q pfctl -a "${M6I_ANCHOR}" -s rules
 fi
 m6i_do rm -f "$(P "${M6I_SNAP}")/installing"
 trap - EXIT
 settle_note
-m6i_log "安装完成（开发构建：不结束 Claude 进程、解析锁只锁测试域名、不写 Claude Code 的托管设置、回国拦截只拦测试段）。"
+if [ "${M6I_RELEASE}" = 1 ]; then
+  m6i_log "安装完成（正式版）：严格管控默认关——不结束 Claude、不锁 Claude 域名、回国后不拦 Anthropic 地址段；要打开在应用“设置 → 严格管控”或 sudo abroad strict on（确认两次）。"
+else
+  m6i_log "安装完成（开发构建）：严格管控默认关；打开后也只管测试目标（fake-claude 里的进程、测试域名、测试段）。"
+fi
 m6i_say WAIT "以你自己的身份（不要 sudo）打开应用：open ${M6I_APP}；卸载：sudo scripts/m6/install/uninstall.sh"
 exit 0

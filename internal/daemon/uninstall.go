@@ -76,7 +76,7 @@ func (d *Daemon) runUninstall(ctx context.Context) (UninstallResult, error) {
 		add("结束 Claude 并恢复本机网络", false, "")
 		return res, err
 	}
-	if f, err := d.store.Load(); err == nil && f.State == state.Restored {
+	if f, err := d.store.Load(); err == nil && f.State == state.Restored && d.strictKillOK() {
 		if k := d.opts.Sys.Killer; k != nil {
 			if err := k.KillClaude(ctx); err != nil {
 				add("结束 Claude 并恢复本机网络", false, "")
@@ -228,6 +228,7 @@ func (d *Daemon) uninstallClaudeProxy() {
 	defer d.cpSwitchMu.Unlock()
 	d.stopCP()
 	d.cpOn.Store(false)
+	d.cpManaged.Store(false)
 	if err := d.saveClaudeSwitch(false); err != nil {
 		d.events.Add("claude_proxy", "switch_off_failed", "记下开关："+err.Error()) // 已卸载时启动也不监听，不影响结果
 	}

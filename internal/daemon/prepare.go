@@ -39,7 +39,7 @@ func (d *Daemon) preparedMarker() string { return filepath.Join(d.opts.StateDir,
 
 // prepare 在恢复状态之前、解析锁自检之前调用（启动时的第一次尝试）。
 func (d *Daemon) prepare() {
-	if !d.opts.Sys.FirstRun {
+	if !d.opts.Sys.FirstRun || !d.strictOn() { // v0.76：严格管控关（默认）时不做
 		return
 	}
 	d.tryPrepare()
@@ -47,7 +47,7 @@ func (d *Daemon) prepare() {
 
 // prepareProblem 给冲突检查用（启用前、“重新检测”时调用）：没完成时先再试一次；还没完成就返回说明（阻止启用）。
 func (d *Daemon) prepareProblem() string {
-	if !d.opts.Sys.FirstRun {
+	if !d.opts.Sys.FirstRun || !d.strictOn() { // v0.76：严格管控关时不需要首次准备
 		return ""
 	}
 	ps := d.tryPrepare()

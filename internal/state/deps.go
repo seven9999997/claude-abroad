@@ -132,6 +132,8 @@ type Deps struct {
 	// ReturnBlock 报告回国后是否保留“回国拦截”（M6-11a，设计 10.2）：打开了启动管控、首次准备做过、没在卸载也没卸载过。
 	// nil 或返回假时回国行为和以前完全一样（清空锚点、释放全部启用引用）。每次回国、恢复时读一次。
 	ReturnBlock func() bool
+	// KillOnRestore 报告回国（和回国中断后的恢复）时要不要结束 Claude（v0.76 严格管控）。nil 时总是结束。
+	KillOnRestore func() bool
 }
 
 // EventKind 是状态机事件的种类。

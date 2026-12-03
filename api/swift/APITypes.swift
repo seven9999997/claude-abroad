@@ -308,13 +308,16 @@ public struct DaemonClaudeProxyConn: Codable, Sendable {
 
 public struct DaemonClaudeProxySetting: Codable, Sendable {
     public var enabled: Bool
+    public var managed: Bool?
     enum CodingKeys: String, CodingKey {
         case enabled = "enabled"
+        case managed = "managed"
     }
 }
 
 public struct DaemonClaudeProxyStatus: Codable, Sendable {
     public var enabled: Bool
+    public var managed: Bool?
     public var testMode: Bool?
     public var leftover: Bool?
     public var settings: ClaudecfgStatus?
@@ -327,6 +330,7 @@ public struct DaemonClaudeProxyStatus: Codable, Sendable {
     public var recent: [DaemonClaudeProxyConn]?
     enum CodingKeys: String, CodingKey {
         case enabled = "enabled"
+        case managed = "managed"
         case testMode = "test_mode"
         case leftover = "leftover"
         case settings = "settings"
@@ -343,6 +347,7 @@ public struct DaemonClaudeProxyStatus: Codable, Sendable {
 public struct DaemonClaudeProxyView: Codable, Sendable {
     public var available: Bool
     public var enabled: Bool
+    public var managed: Bool?
     public var testMode: Bool?
     public var leftover: Bool?
     public var note: String?
@@ -351,6 +356,7 @@ public struct DaemonClaudeProxyView: Codable, Sendable {
     enum CodingKeys: String, CodingKey {
         case available = "available"
         case enabled = "enabled"
+        case managed = "managed"
         case testMode = "test_mode"
         case leftover = "leftover"
         case note = "note"
@@ -518,6 +524,15 @@ public struct DaemonEnginesView: Codable, Sendable {
         case bootChanged = "boot_changed"
         case engines = "engines"
         case vmManager = "vm_manager"
+    }
+}
+
+public struct DaemonEnvGetView: Codable, Sendable {
+    public var last: EnvcheckReport?
+    public var disabled: [String: Bool]?
+    enum CodingKeys: String, CodingKey {
+        case last = "last"
+        case disabled = "disabled"
     }
 }
 
@@ -992,6 +1007,7 @@ public struct DaemonStatus: Codable, Sendable {
     public var launchControl: Bool?
     public var prepare: DaemonPrepareStatus?
     public var returnBlock: DaemonReturnBlockStatus?
+    public var strictControl: DaemonStrictControlView?
     public var allowLan: Bool?
     public var mainUdp: String?
     public var builtinPinned: [String]?
@@ -1027,6 +1043,7 @@ public struct DaemonStatus: Codable, Sendable {
         case launchControl = "launch_control"
         case prepare = "prepare"
         case returnBlock = "return_block"
+        case strictControl = "strict_control"
         case allowLan = "allow_lan"
         case mainUdp = "main_udp"
         case builtinPinned = "builtin_pinned"
@@ -1057,6 +1074,26 @@ public struct DaemonStreamEvent: Codable, Sendable {
         case time = "time"
         case detail = "detail"
         case dropped = "dropped"
+    }
+}
+
+public struct DaemonStrictControlSetting: Codable, Sendable {
+    public var enabled: Bool
+    enum CodingKeys: String, CodingKey {
+        case enabled = "enabled"
+    }
+}
+
+public struct DaemonStrictControlView: Codable, Sendable {
+    public var available: Bool
+    public var on: Bool
+    public var done: Bool
+    public var notes: [String]?
+    enum CodingKeys: String, CodingKey {
+        case available = "available"
+        case on = "on"
+        case done = "done"
+        case notes = "notes"
     }
 }
 

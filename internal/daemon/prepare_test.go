@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"claude-abroad/internal/claudecfg"
+	"claude-abroad/internal/pf"
 	"claude-abroad/internal/resolverlock"
+	"claude-abroad/internal/state"
 )
 
 type prepEnv struct {
@@ -25,10 +27,23 @@ func newPrepEnv(t *testing.T) *prepEnv {
 	_ = os.MkdirAll(e.dir, 0o700)
 	e.lock = &resolverlock.Lock{Dir: filepath.Join(base, "resolver"), RecordDir: e.dir}
 	e.cs = &claudecfg.Settings{Dir: filepath.Join(base, "ClaudeCode", "managed-settings.d"), RecordDir: e.dir}
+	presetStrict(t, e.dir, pf.SetReal) // v0.76：这些用例按“严格管控开着”写（v0.75 之前的行为）；默认关的用例见 strict_test.go
 	return e
 }
 
+// presetStrict 在启动前把严格管控记为开（写回国拦截的选择文件）。
+func presetStrict(t *testing.T, dir string, set pf.ReturnBlockSet) {
+	t.Helper()
+	_ = os.MkdirAll(dir, 0o700)
+	if err := state.WriteReturnBlockSet(dir, set); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (e *prepEnv) start(testOnly bool) *Daemon {
+	if _, err := os.Lstat(filepath.Join(e.dir, PreparedFile)); testOnly && err != nil && !e.uninstalledMarker() {
+		presetStrict(e.t, e.dir, pf.SetTest) // 只管测试目标：选择文件是测试段（和首次准备写的一样）
+	}
 	o := e.opts()
 	o.Sys.ResolverLock, o.Sys.ClaudeSettings = e.lock, e.cs
 	o.Sys.FirstRun, o.Sys.PrepareTestOnly = true, testOnly
@@ -83,7 +98,7 @@ func TestPrepareSkippedAfterUninstall(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(e.dir, UninstalledFile), []byte("x\n"), 0o600)
 	d := e.start(false)
 	st := status(t, d)
-	if st.Prepare == nil || st.Prepare.Done || len(st.Prepare.Notes) == 0 {
+	if st.Prepare != nil && st.Prepare.Done { // v0.76：已卸载时严格管控算关，首次准备根本不做
 		t.Fatalf("已卸载时不应准备：%+v", st.Prepare)
 	}
 	if _, err := os.Stat(e.lock.Dir); err == nil {
@@ -282,4 +297,9 @@ func TestPrepareBackfillOffWithoutLaunchControl(t *testing.T) {
 	if _, err := os.Stat(e.lock.Dir); !os.IsNotExist(err) || hasEvent(d, "prepare", "resolver_lock_backfilled") {
 		t.Fatal("没打开管控时不应写任何锁文件")
 	}
+}
+
+func (e *prepEnv) uninstalledMarker() bool {
+	_, err := os.Lstat(filepath.Join(e.dir, UninstalledFile))
+	return err == nil
 }

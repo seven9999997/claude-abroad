@@ -214,7 +214,13 @@ func (m *Machine) applyPF(ctx context.Context, step int, utun string) error {
 	if err := m.setStep(step); err != nil {
 		return err
 	}
-	return m.D.PF.Apply(ctx, utun)
+	err := m.D.PF.Apply(ctx, utun)
+	if errors.Is(err, pf.ErrAnchorNotReferenced) {
+		// 2026-12-03 真机：企业 VPN 客户端换掉了系统防火墙的主规则集，启用只报“未能取得可识别的错误原因”。
+		return usererror.New("启用前的断网保护", "系统防火墙的主规则集被别的软件换掉了，不再引用系统的 com.apple 锚点，Claude 出国的断网保护规则不会生效",
+			"常见的是企业 VPN 客户端（例如深信服 aTrust）或别的防火墙软件：先断开或退出它；它退出后没有还原规则时重启一次电脑（系统会重新加载自带的规则），然后再启用。", err)
+	}
+	return err
 }
 
 func ignoreExists(err error) error {
@@ -437,8 +443,8 @@ func (m *Machine) Restore(ctx context.Context) error {
 	if f.State == Restored {
 		return nil
 	}
-	// ⓪ 结束 Claude 并确认已退出：失败就中止，什么都不改。
-	if err := m.D.Killer.KillClaude(ctx); err != nil {
+	// ⓪ 结束 Claude 并确认已退出：失败就中止，什么都不改。v0.76：严格管控关时不结束。
+	if err := m.killClaude(ctx); err != nil {
 		if usererror.Is(err) { // 已经写好了原因和下一步（例如残留的数量）
 			return err
 		}
@@ -537,6 +543,14 @@ func (m *Machine) undoTakeover(ctx context.Context) error {
 	return m.restoreRegion(ctx)
 }
 
+// killClaude 是回国（和回国中断后的恢复）时结束 Claude：KillOnRestore 报告假时跳过（v0.76 严格管控关）。
+func (m *Machine) killClaude(ctx context.Context) error {
+	if m.D.KillOnRestore != nil && !m.D.KillOnRestore() {
+		return nil
+	}
+	return m.D.Killer.KillClaude(ctx)
+}
+
 // returnBlock 报告这次回国是否保留“回国拦截”（M6-11a）。
 func (m *Machine) returnBlock() bool { return m.D.ReturnBlock != nil && m.D.ReturnBlock() }
 
@@ -631,6 +645,23 @@ func (m *Machine) restoredReturnBlock(ctx context.Context) error {
 		return m.releaseTokens(ctx, f.PFTokens[:n-1:n-1])
 	}
 	return nil
+}
+
+// ApplyReturnBlock 在已回国时按开关加载回国拦截（v0.76：打开严格管控时调用）：状态是 RESTORED、开关开着时同
+// restoredReturnBlock；别的状态什么都不做（回国时会按开关加载）。可重入。
+func (m *Machine) ApplyReturnBlock(ctx context.Context) error {
+	if err := m.lock(); err != nil {
+		return err
+	}
+	defer m.unlock()
+	f, err := m.Store.Load()
+	if err != nil {
+		return err
+	}
+	if f.State != Restored || !m.returnBlock() {
+		return nil
+	}
+	return m.restoredReturnBlock(ctx)
 }
 
 // DropReturnBlock 解除回国拦截（M6-11b，卸载的“解除管控”一步调用；调用方先让开关变成关）：状态是 RESTORED 时清空锚点、

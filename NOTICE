@@ -23,22 +23,29 @@ Claude 出国（claude-abroad）
 3. 大陆 IPv4 地址段数据
    见 internal/exitpolicy/data/LICENSE 与 source.json（MIT）。
 
+4. claude-switcher（只用其 MIT 时期的版本）
+   https://github.com/YOURSJEYO/claude-switcher
+   MIT License，Copyright (c) 2026 Claude Switcher Contributors，见 licenses/claude-switcher-MIT.txt
+   来源提交：1d8103f7（2026-11-01）；2026-11-02 起该项目改为 AGPL，之后的版本没有使用。
+   对应部分：internal/ccaccounts、app/Sources/AbroadKit/CCAccounts.swift 里按账号分开 CLAUDE_CONFIG_DIR 的做法、
+   会盖过账号登录的环境变量清单、数据目录 0700 和拒绝符号链接的检查。
+
 本项目以 Go 模块方式使用（未修改）以下库，按各自许可证分发：
 
-4. hashicorp/yamux v0.1.2
+5. hashicorp/yamux v0.1.2
    https://github.com/hashicorp/yamux
    Mozilla Public License 2.0，见 licenses/yamux-MPL-2.0.txt
    源码：https://github.com/hashicorp/yamux/tree/v0.1.2
 
-5. Code-Hex/vz v3.8.0（Virtualization.framework 的 Go 绑定，abroad-vm 使用）
+6. Code-Hex/vz v3.8.0（Virtualization.framework 的 Go 绑定，abroad-vm 使用）
    https://github.com/Code-Hex/vz
    MIT License，Copyright (c) 2025 codehex，见 licenses/vz-MIT.txt
 
-6. Code-Hex/go-infinity-channel v1.0.0（vz 的依赖）
+7. Code-Hex/go-infinity-channel v1.0.0（vz 的依赖）
    https://github.com/Code-Hex/go-infinity-channel
    MIT License，Copyright (c) 2023 codehex，见 licenses/go-infinity-channel-MIT.txt
 
-7. gvisor-tap-vsock 带进的库（abroad-vm 的用户态网络，M1-5b 起），均以 Go 模块方式使用、未修改，
+8. gvisor-tap-vsock 带进的库（abroad-vm 的用户态网络，M1-5b 起），均以 Go 模块方式使用、未修改，
    许可证全文随各自模块源码分发：
    - gvisor.dev/gvisor（Apache License 2.0）
    - github.com/inetaf/tcpproxy（Apache License 2.0）

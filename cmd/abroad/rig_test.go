@@ -22,7 +22,9 @@ import (
 	"claude-abroad/internal/daemon"
 	"claude-abroad/internal/exitcheck"
 	"claude-abroad/internal/exitpolicy"
+	"claude-abroad/internal/pf"
 	"claude-abroad/internal/procinfo"
+	"claude-abroad/internal/state"
 	"claude-abroad/internal/usernet"
 )
 
@@ -52,6 +54,8 @@ type rigOpt struct {
 	reject bool // abroadd 认为对端是“其他用户”（连接被断开）
 	prep   bool // 打开首次准备（M6-11b：回国拦截随之打开）
 	cproxy bool // 打开了启动管控时的第四道（托管设置在临时目录、端口由系统分配；开关默认关，v0.68）
+	// strictOff：打开首次准备时不预置“严格管控开”（v0.76 的默认）；不给时按 v0.75 之前的行为预置为开。
+	strictOff bool
 }
 
 func newRig(t *testing.T, o rigOpt) *rig {
@@ -70,6 +74,12 @@ func newRig(t *testing.T, o rigOpt) *rig {
 	}
 	sys := r.sys.System()
 	sys.FirstRun = o.prep
+	if o.prep && !o.strictOff {
+		_ = os.MkdirAll(r.dir, 0o700)
+		if err := state.WriteReturnBlockSet(r.dir, pf.SetReal); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if o.main {
 		r.vm, r.pr = &fakeVM{boot: "boot-1"}, &fakeProber{}
 		sys.Baseline = daemon.NewBaselineService(r.pr, r.dir)

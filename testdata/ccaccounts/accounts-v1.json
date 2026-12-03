@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "accounts": [
+    {
+      "name": "caibao",
+      "dir": "/Users/alice/.claude-caibao",
+      "note": "经 caibao 用",
+      "created": "2026-12-02T08:00:00Z",
+      "command": "caibaoai run"
+    },
+    {
+      "name": "Work_2",
+      "dir": "/Volumes/Data/claude/work2",
+      "created": "2026-12-02T09:30:00Z"
+    }
+  ],
+  "default_command": "claude --continue",
+  "proxy_backups": {
+    "caibao": {
+      "HTTPS_PROXY": "http://127.0.0.1:7890"
+    }
+  }
+}

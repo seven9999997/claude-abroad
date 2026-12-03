@@ -235,6 +235,12 @@ struct PrivilegedSheet: View {
         .tint(Palette.accent)
         .background(Palette.window)
         .interactiveDismissDisabled(session.phase == .running)
+        .alert(L10n.strictSecondTitle, isPresented: $session.secondConfirmShown) { // v0.76：打开严格管控的第二次确认
+            Button(L10n.strictSecondConfirm, role: .destructive) { Task { await session.userConfirmedSecond() } }
+            Button(L10n.cancel, role: .cancel) {}
+        } message: {
+            Text(L10n.strictSecondMessage)
+        }
     }
 
     @ViewBuilder private func preview(_ r: PrivilegedRequest) -> some View {

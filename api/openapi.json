@@ -497,6 +497,9 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          },
+          "managed": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -523,6 +526,9 @@
             "type": "string"
           },
           "listening": {
+            "type": "boolean"
+          },
+          "managed": {
             "type": "boolean"
           },
           "port": {
@@ -562,6 +568,9 @@
             "type": "boolean"
           },
           "leftover": {
+            "type": "boolean"
+          },
+          "managed": {
             "type": "boolean"
           },
           "note": {
@@ -873,6 +882,20 @@
           "boot_changed",
           "reachable"
         ],
+        "type": "object"
+      },
+      "DaemonEnvGetView": {
+        "properties": {
+          "disabled": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object"
+          },
+          "last": {
+            "$ref": "#/components/schemas/EnvcheckReport"
+          }
+        },
         "type": "object"
       },
       "DaemonEnvHistoryView": {
@@ -1781,6 +1804,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "strict_control": {
+            "$ref": "#/components/schemas/DaemonStrictControlView"
+          },
           "uninstall": {
             "$ref": "#/components/schemas/DaemonUninstallFlags"
           },
@@ -1827,6 +1853,42 @@
           "seq",
           "source",
           "time"
+        ],
+        "type": "object"
+      },
+      "DaemonStrictControlSetting": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "DaemonStrictControlView": {
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "available",
+          "done",
+          "on"
         ],
         "type": "object"
       },
@@ -2842,6 +2904,13 @@
         "operationId": "envcheck-get",
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaemonEnvGetView"
+                }
+              }
+            },
             "description": "成功"
           },
           "default": {
@@ -3899,6 +3968,71 @@
           }
         },
         "x-level": "per_call"
+      }
+    },
+    "/v1/settings/strict-control": {
+      "get": {
+        "description": "严格管控（v0.76，默认关）：开着时不在“已启用”状态就结束 Claude、锁 Claude 域名、回国后拦 Anthropic 地址段",
+        "operationId": "strict-control-get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaemonStrictControlView"
+                }
+              }
+            },
+            "description": "成功"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "出错"
+          }
+        },
+        "x-level": "read"
+      },
+      "put": {
+        "description": "打开或关闭严格管控：两个方向都要本人授权；打开的两次确认在命令行和应用里做",
+        "operationId": "strict-control-put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DaemonStrictControlSetting"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaemonStrictControlView"
+                }
+              }
+            },
+            "description": "成功"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "出错"
+          }
+        },
+        "x-level": "sensitive"
       }
     },
     "/v1/setup": {

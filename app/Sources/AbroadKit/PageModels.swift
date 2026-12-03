@@ -448,6 +448,17 @@ public struct EnvHistoryRow: Sendable, Equatable, Identifiable {
     public var at: String
     public var text: String
     public var changed: String?
+    /// 界面用的分项：这一轮硬性项的总判定、结果保持到的时间（和 at 相同时为 nil）、和更早一条相比变了的项。
+    public var hard: String = ""
+    public var until: String? = nil
+    public var changes: [EnvHistoryChange] = []
+}
+
+/// 历史里变了的一项：编号、之前的结果（更早一条里没有这项时为空）、现在的结果。
+public struct EnvHistoryChange: Sendable, Equatable, Identifiable {
+    public var id: String
+    public var from: String
+    public var to: String
 }
 
 public final class EnvModel: PageModel {
@@ -472,21 +483,25 @@ public final class EnvModel: PageModel {
     static func historyRows(_ es: [EnvcheckRunEntry]) -> [EnvHistoryRow] {
         es.enumerated().map { i, e in
             var changed: String?
+            var changes: [EnvHistoryChange] = []
             if i + 1 < es.count {
                 let prev = Dictionary((es[i + 1].items ?? []).map { ($0.id, $0.result) }, uniquingKeysWith: { a, _ in a })
-                let ch = (e.items ?? []).compactMap { it -> String? in
+                changes = (e.items ?? []).compactMap { it -> EnvHistoryChange? in
                     let p = prev[it.id]
-                    return p == it.result ? nil : it.id + " " + (p ?? "") + "→" + it.result
+                    return p == it.result ? nil : EnvHistoryChange(id: it.id, from: p ?? "", to: it.result)
                 }
-                if !ch.isEmpty { changed = L10n.envHistoryChanged(ch) }
+                if !changes.isEmpty { changed = L10n.envHistoryChanged(changes.map { $0.id + " " + $0.from + "→" + $0.to }) }
             }
-            return EnvHistoryRow(at: e.at, text: L10n.envHistoryLine(e.at, e.hard, e.lastSeen == e.at ? nil : e.lastSeen), changed: changed)
+            let until = e.lastSeen == e.at ? nil : e.lastSeen
+            return EnvHistoryRow(at: e.at, text: L10n.envHistoryLine(e.at, e.hard, until), changed: changed,
+                                 hard: e.hard, until: until, changes: changes)
         }
     }
 
     @Published public private(set) var hardRows: [EnvRow] = []
     @Published public private(set) var warnRows: [EnvRow] = []
     @Published public private(set) var hard = "" // 硬性项总判定
+    @Published public private(set) var lastAt = "" // 最近一轮的时间（还没跑过时为空）
     @Published public private(set) var disabled: [String] = []
 
     override public func load() async {
@@ -494,12 +509,15 @@ public final class EnvModel: PageModel {
         if case .ok(let v) = s { disabled = v.disabled }
         let r = await client.envcheck()
         state = LoadState.from(r)
-        if case .ok(let rep) = r { apply(rep) }
+        if case .ok(let v) = r {
+            if let rep = v.last { apply(rep) } else { hard = ""; lastAt = ""; hardRows = []; warnRows = [] } // 还没跑过检测
+        }
         await loadHistory()
     }
 
     func apply(_ rep: EnvcheckReport) {
         hard = rep.hard
+        lastAt = rep.at
         let rows = (rep.items ?? []).map { i in
             EnvRow(id: i.id, name: i.name, hard: i.level == "hard", result: i.result, detail: i.detail ?? "", fix: i.fix ?? "",
                    enabled: i.level == "hard" || !disabled.contains(i.id))
@@ -697,7 +715,7 @@ public final class SettingsModel: PageModel {
     override public func load() async {
         let o = await client.status()
         state = LoadState.from(o)
-        if case .ok(let st) = o { security = st.security; resolverLock = st.resolverLock; claudeCode = st.claudeCode; integrity = st.integrity; prepare = st.prepare; returnBlock = st.returnBlock; allowLAN = st.allowLan; launchControlOn = st.launchControl ?? (st.resolverLock != nil || st.claudeCode != nil) }
+        if case .ok(let st) = o { security = st.security; resolverLock = st.resolverLock; claudeCode = st.claudeCode; integrity = st.integrity; prepare = st.prepare; returnBlock = st.returnBlock; strictControl = st.strictControl; allowLAN = st.allowLan; launchControlOn = st.launchControl ?? (st.resolverLock != nil || st.claudeCode != nil) }
         switch await client.restorePreview() {
         case .ok(let pv):
             processes = pv.processes ?? []
@@ -732,6 +750,16 @@ public final class SettingsModel: PageModel {
     /// 这次安装打开了启动管控（M6-4b-1 返工；没打开时解析锁、第四层、启动管控都显示“未启用”）。状态里没有
     /// launch_control 时（没打开时后台不输出它，旧版本的后台也没有）看有没有解析锁或第四层的状态：没打开时这两项都没有。
     @Published public private(set) var launchControlOn = true
+    /// 严格管控（v0.76）：没打开启动管控、旧版本的后台没有。
+    @Published public private(set) var strictControl: DaemonStrictControlView?
+    public var strictShown: Bool { launchControlOn && strictControl?.available == true }
+    public var strictOn: Bool { strictControl?.on ?? false }
+    public var strictText: String {
+        guard let s = strictControl, s.available else { return L10n.launchControlOff }
+        if !s.on { return L10n.strictOff }
+        if !s.done { return L10n.strictPending + (s.notes ?? []).joined(separator: "；") }
+        return L10n.strictOn
+    }
 
     public var launchControlText: String {
         guard let g = launchGuard else { return L10n.launchGuardUnknown }
@@ -746,6 +774,7 @@ public final class SettingsModel: PageModel {
     /// 回国拦截的文字（M6-11b）：是否生效、拦哪几段，加上后果那一句。状态里没有这一项时为 nil（不显示）。
     public var returnBlockText: String? {
         guard let r = returnBlock else { return nil }
+        if strictShown && !strictOn { return L10n.strictLayerOff }
         let nets = r.nets ?? []
         let head = !r.on ? L10n.returnBlockOff : (r.active ? L10n.returnBlockActive(nets) : L10n.returnBlockOn(nets))
         if r.test == true { return head + "\n" + L10n.returnBlockTestTag }
@@ -754,6 +783,7 @@ public final class SettingsModel: PageModel {
     /// 第一层（域名解析锁）的状态文字：生效、未写入、未生效（哪些域名什么问题）、有冲突。
     public var resolverLockText: String {
         if !launchControlOn { return L10n.launchControlOff }
+        if strictShown && !strictOn { return L10n.strictLayerOff }
         guard let l = resolverLock else { return L10n.resolverLockUnknown }
         var parts: [String] = []
         if !l.written {
@@ -767,52 +797,20 @@ public final class SettingsModel: PageModel {
         if let c = l.conflicts, !c.isEmpty { parts.append(L10n.resolverLockConflicts(c)) }
         return parts.joined(separator: "\n")
     }
-    /// 第四层的状态文字：未开启（默认关）、测试模式、生效、未写入、未生效（托管设置的问题或端口没在听）、有冲突；
-    /// 打开着时总带覆盖范围那句。没打开启动管控时“未启用”（没有开关）。
-    public var claudeCodeText: String {
-        if !launchControlOn { return L10n.launchControlOff }
-        guard let c = claudeCode else { return L10n.claudeCodeUnknown }
-        if !c.enabled {
-            return c.leftover == true ? L10n.claudeCodeOff + "\n" + L10n.claudeCodeLeftover : L10n.claudeCodeOff
-        }
-        if c.testMode == true {
-            return L10n.claudeCodeTestMode + (c.listening ? "" : "\n" + L10n.claudeCodePortDown)
-        }
-        var parts: [String] = []
-        let s = c.settings
-        if s == nil || s?.written == false {
-            parts.append(L10n.claudeCodeNotWritten)
-        } else if c.effective {
-            parts.append(L10n.claudeCodeEffective)
-        } else {
-            var why: [String] = []
-            if let p = s?.problem, !p.isEmpty { why.append(L10n.claudeCodeProblem(p)) }
-            if !c.listening { why.append(L10n.claudeCodePortDown) }
-            parts.append(L10n.claudeCodeNotEffective + (why.isEmpty ? "" : "：" + why.joined(separator: "；")))
-        }
-        if let cs = s?.conflicts, !cs.isEmpty {
-            parts.append(L10n.claudeCodeConflicts(cs.map { $0.var.isEmpty ? $0.file + "：" + L10n.claudeCodeUnparsable : $0.file + "：" + $0.var }))
-        }
-        parts.append(L10n.claudeCodeScope)
-        return parts.joined(separator: "\n")
-    }
-    /// 第四层是否有问题（界面标成警告色）。打开着：写入过但未生效、端口没在听、有冲突；关着：只有留下的文件。
-    public var claudeCodeWarn: Bool {
-        guard let c = claudeCode else { return false }
-        if !c.enabled { return c.leftover == true }
-        if c.testMode == true { return !c.listening }
-        let written = c.settings?.written ?? false
-        return (written && !c.effective) || !c.listening || !(c.settings?.conflicts ?? []).isEmpty
-    }
-    /// 第四道的开关在这次安装里有没有（打开了启动管控、后台报告了第四层）：没有时界面不显示后果和命令。
-    public var claudeCodeSwitchShown: Bool { launchControlOn && claudeCode != nil }
+    /// 第四层的状态（文字、警告色、开关在不在）：和主窗口账号页共用 ClaudeProxyState。
+    public var claudeProxyState: ClaudeProxyState { ClaudeProxyState(launchControlOn: launchControlOn, claudeCode: claudeCode) }
+    public var claudeCodeText: String { claudeProxyState.text }
+    public var claudeCodeWarn: Bool { claudeProxyState.warn }
+    public var claudeCodeSwitchShown: Bool { claudeProxyState.switchShown }
     /// 打开第四道的后果（来自文字表）。
     public var claudeCodeConsequenceText: String {
-        L10n.claudeCodeConsequenceTitle + "\n" + L10n.claudeCodeConsequences.map { "· " + $0 }.joined(separator: "\n")
+        L10n.claudeCodeConsequenceTitle + "\n" + L10n.claudeCodeListenConsequences.map { "· " + $0 }.joined(separator: "\n")
+            + (claudeProxyState.testMode ? "" : "\n" + L10n.claudeCodeAllTitle + "\n" + L10n.claudeCodeConsequences.map { "· " + $0 }.joined(separator: "\n"))
     }
     /// 打开、关闭各自对应的终端命令（应用里不直接切换：两个方向都要本人授权）。
     public var claudeCodeCommands: [(label: String, command: String)] {
-        [(L10n.claudeCodeOnLabel, L10n.claudeCodeOnCommand), (L10n.claudeCodeOffLabel, L10n.claudeCodeOffCommand)]
+        [(L10n.claudeCodeOnLabel, L10n.claudeCodeOnCommand)] + (claudeProxyState.testMode ? [] : [(L10n.claudeCodeAllLabel, L10n.claudeCodeAllCommand)])
+            + [(L10n.claudeCodeOffLabel, L10n.claudeCodeOffCommand)]
     }
     /// Claude 访问过的域名：每个一行（域名和次数）；没有时一句“还没有记录”。
     public var claudeDomainLines: [String] {

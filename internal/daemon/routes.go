@@ -53,7 +53,7 @@ func RouteTable() []api.Route {
 		{ID: "main-proxy-apply", Method: "POST", Path: "/v1/main-proxy/apply", Level: api.Sensitive, Req: MainProxyRequest{}, Resp: MainProxyResult{}, Note: "应用主代理"},
 		{ID: "region-get", Method: "GET", Path: "/v1/region", Level: api.Read, Resp: regionStatus{}},
 		{ID: "region-put", Method: "PUT", Path: "/v1/region", Level: api.PerCall, Req: RegionRequest{}, Resp: Status{}, Note: "切换地区；地区会变时两步确认，签名校验推迟期间按敏感处理"},
-		{ID: "envcheck-get", Method: "GET", Path: "/v1/envcheck", Level: api.Read},
+		{ID: "envcheck-get", Method: "GET", Path: "/v1/envcheck", Level: api.Read, Resp: EnvGetView{}},
 		{ID: "envcheck-run", Method: "POST", Path: "/v1/envcheck/run", Level: api.Normal, Resp: envcheck.Report{}},
 		{ID: "envcheck-history", Method: "GET", Path: "/v1/envcheck/history", Level: api.Read, Resp: EnvHistoryView{}, Note: "环境检测的历史（补齐四；每条只有时间、总判定、各项的标识和结果）"},
 		{ID: "envcheck-history-clear", Method: "DELETE", Path: "/v1/envcheck/history", Level: api.Normal, Resp: EnvHistoryView{}, Note: "清空环境检测的历史"},
@@ -65,6 +65,8 @@ func RouteTable() []api.Route {
 		{ID: "lan-put", Method: "PUT", Path: "/v1/settings/lan", Level: api.PerCall, Req: LANSetting{}, Resp: LANSetting{}, Note: "改“允许局域网”：关是收紧；从关到开是放松（敏感）"},
 		{ID: "claude-proxy-get", Method: "GET", Path: "/v1/settings/claude-proxy", Level: api.Read, Resp: ClaudeProxyView{}, Note: "第四道（Claude Code 的本机代理）的开关和状态（默认关；没打开启动管控时 available 为假）"},
 		{ID: "claude-proxy-put", Method: "PUT", Path: "/v1/settings/claude-proxy", Level: api.Sensitive, Req: ClaudeProxySetting{}, Resp: ClaudeProxyView{}, Note: "打开或关闭第四道：两个方向都要本人授权；打开时别的托管设置定义了代理变量就拒绝（422，conflicts 列出文件和变量）"},
+		{ID: "strict-control-get", Method: "GET", Path: "/v1/settings/strict-control", Level: api.Read, Resp: StrictControlView{}, Note: "严格管控（v0.76，默认关）：开着时不在“已启用”状态就结束 Claude、锁 Claude 域名、回国后拦 Anthropic 地址段"},
+		{ID: "strict-control-put", Method: "PUT", Path: "/v1/settings/strict-control", Level: api.Sensitive, Req: StrictControlSetting{}, Resp: StrictControlView{}, Note: "打开或关闭严格管控：两个方向都要本人授权；打开的两次确认在命令行和应用里做"},
 		{ID: "preflight", Method: "GET", Path: "/v1/preflight", Level: api.Read, Resp: PreflightView{}, Note: "启用前的冲突检查（脱敏；最小间隔 2 秒）"},
 		{ID: "apps", Method: "GET", Path: "/v1/apps", Level: api.Read, Resp: AppsView{}, Note: "在联网的应用（不含目的地址、域名、用户目录）"},
 		{ID: "setup-get", Method: "GET", Path: "/v1/setup", Level: api.Read, Resp: SetupView{}, Note: "安装引导的进度"},
@@ -119,6 +121,8 @@ func (d *Daemon) handlerFuncs() map[string]http.HandlerFunc {
 		"lan-put":                d.handleLANPut,
 		"claude-proxy-get":       d.handleClaudeProxyGet,
 		"claude-proxy-put":       d.handleClaudeProxyPut,
+		"strict-control-get":     d.handleStrictGet,
+		"strict-control-put":     d.handleStrictPut,
 		"preflight":              d.handlePreflight,
 		"apps":                   d.handleApps,
 		"setup-get":              d.handleSetupGet,
@@ -372,12 +376,12 @@ func (c *callerConn) Close() error {
 // 超过连接数上限的也断开。
 type peerListener struct {
 	net.Listener
-	uid      int // 状态目录的属主（开发模式是当前用户，真实模式是 root）
-	peer     func(*net.UnixConn) (int, error)
-	console  func() (int, error)
+	uid     int // 状态目录的属主（开发模式是当前用户，真实模式是 root）
+	peer    func(*net.UnixConn) (int, error)
+	console func() (int, error)
 	// verify、peerPID：调用方签名校验启用时，控制台用户的连接按对端进程校验签名，不通过的降为只读（v0.73）。
-	verify  PeerVerifier
-	peerPID func(*net.UnixConn) (int, error)
+	verify   PeerVerifier
+	peerPID  func(*net.UnixConn) (int, error)
 	onReject func()
 	max      int64
 	n        atomic.Int64

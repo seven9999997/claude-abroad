@@ -865,3 +865,24 @@ func TestEnableBaselineAndExitCheck(t *testing.T) {
 	b.assertEnabled()
 	b.noViolations()
 }
+
+// 2026-12-03 真机：别的软件换掉了主规则集时，启用的报错写明原因和下一步（之前是“未能取得可识别的错误原因”）。
+func TestEnableAnchorNotReferencedMessage(t *testing.T) {
+	b := newBed(t)
+	b.pfw.mu.Lock()
+	b.pfw.n, b.pfw.fail = 0, map[int]error{1: pf.ErrAnchorNotReferenced}
+	b.pfw.mu.Unlock()
+	err := b.m.Enable(bg)
+	if err == nil {
+		t.Fatal("应失败")
+	}
+	msg := err.Error()
+	for _, want := range []string{"主规则集被别的软件换掉了", "重启一次电脑", "已回到启用前的状态"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("报错里没有“%s”：%s", want, msg)
+		}
+	}
+	if strings.Contains(msg, "未能取得可识别的错误原因") {
+		t.Fatal(msg)
+	}
+}

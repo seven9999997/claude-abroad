@@ -9,6 +9,7 @@ struct AppsPage: View {
     var body: some View {
         LoadStateView(state: model.state, retry: { Task { await model.load() } }) {
             PageScroll {
+                hero
                 CardSection(L10n.liveApps, icon: "square.grid.2x2") {
                     ForEach(Array(model.appRows.enumerated()), id: \.element.id) { i, r in
                         if i > 0 { RowSeparator() }
@@ -106,6 +107,27 @@ struct AppsPage: View {
         .task { await model.load() }
     }
 
+    /// 总览卡片（2026-12-02 改版）：多少应用在联网、几个设了去向、连接数；有规则在回退时标黄。
+    private var hero: some View {
+        let apps = model.appRows.count
+        let rules = model.rows.filter { $0.action != nil }.count
+        let conns = model.rows.reduce(0) { $0 + $1.conns }
+        let fallback = model.rows.contains { $0.fallback != nil }
+        let tone: StatusTone = apps == 0 ? .local : (fallback ? .checking : .pass)
+        return HeroCard(
+            tone: tone,
+            symbol: "square.grid.2x2.fill",
+            title: apps == 0 ? L10n.apHeroNone : L10n.apHeroTitle(apps),
+            subtitle: L10n.apHeroDetail(rules),
+            stats: [
+                HeroStat(label: L10n.apStatApps, value: "\(apps)", tone: .pass),
+                HeroStat(label: L10n.apStatSystem, value: "\(model.systemRows.count)", tone: .local),
+                HeroStat(label: L10n.apStatRules, value: "\(rules)", tone: .checking),
+                HeroStat(label: L10n.apStatConns, value: "\(conns)", tone: .local),
+            ]
+        )
+    }
+
     func appRow(_ r: AppRow) -> some View {
         CardRow(alignment: .top) {
             AppIcon(app: r.app)
@@ -157,6 +179,7 @@ struct AppsPage: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
         }
+        .modifier(RowTint(tone: r.fallback == nil ? nil : .attention))
     }
 
     static func title(_ action: String?) -> String {

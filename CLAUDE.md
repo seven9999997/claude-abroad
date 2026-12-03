@@ -62,6 +62,6 @@ GOOS=linux GOARCH=arm64 go build ./...  # 虚拟机里的部分
 ## 代码约定
 
 - Go 1.26，模块名 `claude-abroad`。目录结构按设计文档第 12 节。
-- 从 Cage 搬来的包保留原有 MIT 版权声明；不复制 claude-switcher（AGPL）的任何代码。
+- 从 Cage 搬来的包保留原有 MIT 版权声明。claude-switcher 只能搬它 MIT 时期的代码（提交 `1d8103f7`，2026-11-01，及更早），许可证放 `licenses/`、NOTICE 注明出处；2026-11-02 起改为 AGPL 的版本一行都不复制（2026-12-02 用户决定）。
 - 错误提示面向用户时用 `internal/usererror`，写清楚"做什么失败了、原因、下一步怎么办"。
 - 日志里不写出口 IP、订阅地址、账号密码等敏感内容，或写之前先脱敏。

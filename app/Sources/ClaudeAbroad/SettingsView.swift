@@ -145,6 +145,22 @@ struct SettingsView: View {
                     }
                 }
             }
+            if model.strictShown { // v0.76：严格管控，默认关；打开要两次确认（确认框里点“执行”后再确认一次）
+                CardSection(L10n.strictTitle, icon: "lock.shield") {
+                    CardRow { status(model.strictText, tone: model.strictOn ? .attention : nil, leading: true) }
+                    RowSeparator()
+                    CardRow {
+                        if model.strictOn {
+                            Button(L10n.strictTurnOff) { Task { await model.userTappedPrivileged(.strictControl(on: false)) } }
+                                .buttonStyle(SecondaryButtonStyle(compact: true))
+                        } else {
+                            Button(L10n.strictTurnOn) { Task { await model.userTappedPrivileged(.strictControl(on: true)) } }
+                                .buttonStyle(SecondaryButtonStyle(compact: true))
+                        }
+                        Spacer()
+                    }
+                }
+            }
             CardSection(nil) {
                 CardRow(alignment: .top) {
                     RowLabel(title: L10n.launchControl, bold: true)
@@ -176,6 +192,10 @@ struct SettingsView: View {
                     CardRow {
                         Button(L10n.claudeCodeTurnOn) { Task { await model.userTappedPrivileged(.claudeProxy(on: true)) } }
                             .buttonStyle(SecondaryButtonStyle(compact: true))
+                        if !model.claudeProxyState.testMode { // v0.75：管本机所有 Claude Code（写托管设置）；开发版安装没有
+                            Button(L10n.claudeCodeTurnAll) { Task { await model.userTappedPrivileged(.claudeProxy(on: true, all: true)) } }
+                                .buttonStyle(SecondaryButtonStyle(compact: true))
+                        }
                         Button(L10n.claudeCodeTurnOff) { Task { await model.userTappedPrivileged(.claudeProxy(on: false)) } }
                             .buttonStyle(SecondaryButtonStyle(compact: true))
                         Spacer()

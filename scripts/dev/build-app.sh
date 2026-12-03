@@ -13,6 +13,8 @@
 #   - 应用还开着：照样替换，结尾提示退出并重新打开。
 #
 #   scripts/dev/build-app.sh
+#   scripts/dev/build-app.sh --release       # 正式版（v0.76）：发布构建（不带任何开发参数），装上后管真实的 Claude；
+#                                            # 严格管控默认关，要在应用里确认两次才打开
 #   scripts/dev/build-app.sh --place-only    # 不构建，只把 app/.build/bundle 里现成的应用放进“应用程序”（reinstall.sh 用）
 #   DRY_RUN=1 scripts/dev/build-app.sh       # 只打印会执行的步骤
 # 自测用（scripts/dev/build-app-selftest.sh）：BUILD_APP_TEST_DEST=<临时目录> 代替 /Applications，
@@ -22,11 +24,12 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "${ROOT}" || exit 1
 [ "$(id -u)" != 0 ] || { echo "请不带 sudo 运行：应用包属于你自己的账户" >&2; exit 2; }
-PLACE_ONLY=0
+PLACE_ONLY=0 RELEASE=0
 case "$*" in
   "") ;;
   --place-only) PLACE_ONLY=1 ;;
-  *) echo "用法：$0 [--place-only]" >&2; exit 2 ;;
+  --release) RELEASE=1 ;;
+  *) echo "用法：$0 [--release | --place-only]" >&2; exit 2 ;;
 esac
 DRY_RUN=${DRY_RUN:-0}
 BUNDLE_ID="com.claude-abroad.app"
@@ -48,8 +51,19 @@ command -v go >/dev/null 2>&1 || { [ -x /usr/local/go/bin/go ] && PATH="/usr/loc
 run() { if [ "${DRY_RUN}" = 1 ]; then printf 'RUN: %s\n' "$*"; else "$@"; fi; }
 
 if [ -z "${BUILD_APP_TEST_BUNDLE:-}" ] && [ "${PLACE_ONLY}" = 0 ]; then
-  say "第 1 步：开发构建和完整性清单"
-  run scripts/dev/integrity-build.sh --dev || { say "构建失败，看上面的错误"; exit 1; }
+  if [ "${RELEASE}" = 1 ]; then
+    say "第 1 步：正式版（发布构建）和完整性清单"
+    run scripts/dev/integrity-build.sh || { say "构建失败，看上面的错误"; exit 1; }
+    if [ "${DRY_RUN}" != 1 ]; then
+      . scripts/lib/common.sh
+      if ab_dev_flags_present scripts/dev/out/integrity/bin/abroadd >/dev/null; then
+        say "发布构建的 abroadd 里还有开发参数，停下"; exit 1
+      fi
+    fi
+  else
+    say "第 1 步：开发构建和完整性清单"
+    run scripts/dev/integrity-build.sh --dev || { say "构建失败，看上面的错误"; exit 1; }
+  fi
   say "第 2 步：组装 payload"
   run scripts/dev/payload.sh || { say "组装 payload 失败（缺虚拟机镜像时先 scripts/dev/vm-up.sh --no-panic）"; exit 1; }
   say "第 3 步：打包应用（带 payload）"

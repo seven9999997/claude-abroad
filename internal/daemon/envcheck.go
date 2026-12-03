@@ -344,6 +344,12 @@ func (d *Daemon) envStatus() *envcheck.Report {
 	return &rep
 }
 
+// EnvGetView 是 GET /v1/envcheck 的应答：最近一轮的报告（还没跑过时为 null）和被关掉的警告项。
+type EnvGetView struct {
+	Last     *envcheck.Report `json:"last"`
+	Disabled map[string]bool  `json:"disabled"`
+}
+
 // handleEnvGet 是 GET /v1/envcheck。
 func (d *Daemon) handleEnvGet(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.ReadAll(r.Body)
@@ -351,7 +357,7 @@ func (d *Daemon) handleEnvGet(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotImplemented, errBody{"这个模式没有环境检测"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"last": d.envStatus(), "disabled": d.envSettings.Disabled()})
+	writeJSON(w, http.StatusOK, EnvGetView{Last: d.envStatus(), Disabled: d.envSettings.Disabled()})
 }
 
 // handleEnvRun 是 POST /v1/envcheck/run：立即补跑一轮（只在启用状态下有意义）。

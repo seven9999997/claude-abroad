@@ -111,7 +111,7 @@ extension APIClient {
     }
 
     // 环境检测
-    public func envcheck() async -> Outcome<EnvcheckReport> { await get("/v1/envcheck") }
+    public func envcheck() async -> Outcome<DaemonEnvGetView> { await get("/v1/envcheck") }
     public func envSettings() async -> Outcome<EnvSettings> { await get("/v1/envcheck/settings") }
     public func putEnvSettings(_ s: EnvSettings) async -> Outcome<EnvSettings> { await call(json("PUT", "/v1/envcheck/settings", s)) }
     /// 补齐三：“允许局域网”开关。
@@ -161,6 +161,7 @@ extension APIClient {
         let o: Outcome<Empty> = Self.map(resp, request: req)
         return o.mapError()
     }
+    /// 第四道的开关和状态（Claude Code 账号页只用来提示托管设置会盖过各账号的代理变量）。
     public func claudeDomains() async -> Outcome<DaemonClaudeDomainsView> { await get("/v1/claude-domains") }
     public func clearClaudeDomains() async -> Outcome<DaemonClaudeDomainsView> {
         await call(HTTPRequest(method: "DELETE", path: "/v1/claude-domains"))
