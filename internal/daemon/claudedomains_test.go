@@ -1,34 +1,47 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"claude-abroad/internal/claudedomains"
+	"claude-abroad/internal/rules"
 )
 
-// M6-12：已启用时，经网络栈（这里是本机代理端口那条路，和接管流量同一个判定入口）识别为 Claude 的连接，
-// 不在内置后缀之下的域名被记下；内置后缀、别的应用不记。文件 0600、不含地址；诊断包默认只有条数，显式选择才有清单；
-// 清空之后为空（卸载之后也能清空）。
+// cdIdent：在 m3Ident 之外，24xxx 端口是 Claude。
+type cdIdent struct{}
+
+func (cdIdent) Identify(ctx context.Context, n string, src, dst netip.AddrPort) (rules.AppID, bool) {
+	if p := src.Port(); p >= 24000 && p < 25000 {
+		return "com.anthropic.claudecode", true
+	}
+	return m3Ident{}.Identify(ctx, n, src, dst)
+}
+
+// M6-12：已启用时，经网络栈（接管流量的判定入口）识别为 Claude 的连接，不在内置后缀之下的域名被记下；
+// 内置后缀、别的应用不记。文件 0600、不含地址；诊断包默认只有条数，显式选择才有清单；清空之后为空（卸载之后也能清空）。
 func TestClaudeDomainsRecorded(t *testing.T) {
-	c := newCPEnv(t)
-	for _, x := range []struct {
-		base   int
-		target string
+	c := newM3DaemonCore(t, m3Rules, &m3Direct{pinnedSet: map[string]bool{}}, func(e *m3Env, _ *Options) {
+		e.dp.SetIdent(cdIdent{})
+	})
+	for i, x := range []struct {
+		base uint16
+		host string
 	}{
-		{24000, "www.example.org:443"},               // Claude、普通域名：记
-		{24000, "claude.ai:443"},                     // Claude、内置后缀：不记
-		{24000, "a.frame.claudeusercontent.com:443"}, // 新追加的内置后缀：不记
-		{22000, "other.example.net:443"},             // 别的应用：不记
+		{24000, "www.example.org"},               // Claude、普通域名：记
+		{24000, "claude.ai"},                     // Claude、内置后缀：不记
+		{24000, "a.frame.claudeusercontent.com"}, // 新追加的内置后缀：不记
+		{22000, "other.example.net"},             // 别的应用：不记
 	} {
-		code, conn := c.connect(t, x.base, x.target)
-		if code != 200 || !echoOK(conn) {
-			t.Fatalf("%s：%d", x.target, code)
+		dst := netip.AddrPortFrom(c.lookup(t, x.host), 443)
+		if err := c.echo(t, x.base+uint16(i)+10, dst); err != nil {
+			t.Fatalf("%s：%v", x.host, err)
 		}
-		conn.Close()
 	}
 	_, raw := call(t, c.d, "GET", "/v1/claude-domains", nil)
 	var v ClaudeDomainsView

@@ -199,62 +199,18 @@ private func runScript(_ script: String, env: [String: String]) throws -> (Int32
     #expect(!FileManager.default.fileExists(atPath: old.path) && FileManager.default.fileExists(atPath: fresh.path))
 }
 
-private func ccStatus(enabled: Bool, testMode: Bool, managed: Bool = false, launchControl: Bool = true) -> String {
-    var j = statusJSON(state: "RESTORED", gate: false)
-    j.removeLast()
-    return j + ",\"launch_control\":\(launchControl),\"claude_code\":{\"enabled\":\(enabled),\"managed\":\(managed),\"test_mode\":\(testMode),\"listening\":\(enabled),\"effective\":false}}"
-}
-
-/// 主窗口账号页上第四道（caibao 兜底）的开关：现状来自状态接口；测试模式不算“盖过各账号的代理变量”；
-/// 拨动走敏感操作（没有提权会话时给终端命令），和现状相同或没有开关时什么也不做。
-@MainActor
-@Test func ccFallbackSwitch() async throws {
-    let home = try tempHome()
-    let st = Box(ccStatus(enabled: false, testMode: true))
-    let t = FakeTransport { req in req.path == "/v1/status" ? json(200, st.v) : json(404, "{}") }
-    let m = CCAccountsModel(client: APIClient(transport: t), store: CCAccounts(home: home))
-    await m.load()
-    #expect(m.claudeProxy?.switchShown == true && m.claudeProxy?.enabled == false && m.claudeProxy?.testMode == true)
-    #expect(m.claudeProxy?.text == L10n.claudeCodeOff && !m.proxyOverrides)
-    await m.setClaudeProxy(false)
-    #expect(m.terminal == nil, "和现状相同：不动")
-    await m.setClaudeProxy(true)
-    #expect(m.terminal?.commands == [SensitiveOperation.claudeProxy(on: true).terminalCommand])
-
-    st.v = ccStatus(enabled: true, testMode: true)
-    await m.load()
-    #expect(m.claudeProxy?.enabled == true && !m.proxyOverrides, "测试模式不写托管设置")
-    st.v = ccStatus(enabled: true, testMode: false)
-    await m.load()
-    #expect(m.claudeProxy?.text == L10n.claudeCodeListenOnly && !m.proxyOverrides, "只监听：按账号选，不盖过")
-    st.v = ccStatus(enabled: true, testMode: false, managed: true)
-    await m.load()
-    #expect(m.proxyOverrides && m.claudeProxy?.managed == true)
-
-    st.v = ccStatus(enabled: false, testMode: false, launchControl: false)
-    await m.load()
-    #expect(m.claudeProxy?.switchShown == false)
-    let before = m.terminal
-    await m.setClaudeProxy(true)
-    #expect(m.terminal == before, "没有开关时不动")
-}
-
-/// 页面模型：列出（默认在前、登录状态）、添加（错误留在表单里）、删除、第四道开着时的提示。
+/// 页面模型：列出（默认在前、登录状态）、添加（错误留在表单里）、删除。
 @MainActor
 @Test func ccAccountsModel() async throws {
     let home = try tempHome()
     try write(home + "/.claude.json", #"{"oauthAccount":{"emailAddress":"me@example.com"}}"#)
-    let proxyOn = Box(true)
-    let t = FakeTransport { req in
-        if req.path == "/v1/status" { return json(200, ccStatus(enabled: proxyOn.v, testMode: false, managed: proxyOn.v)) }
-        return json(404, "{}")
-    }
+    let t = FakeTransport { _ in json(404, "{}") }
     let opened = Box<[URL]>([])
     let failOpen = Box(false)
     let m = CCAccountsModel(client: APIClient(transport: t), store: CCAccounts(home: home, launchDir: home + "/launch"),
                             openTerminal: { url in opened.v.append(url); return failOpen.v ? "不让开" : nil })
     await m.load()
-    #expect(m.state == .loaded && m.rows.count == 1 && m.rows[0].account.isDefault && m.rows[0].email == "me@example.com" && m.proxyOverrides)
+    #expect(m.state == .loaded && m.rows.count == 1 && m.rows[0].account.isDefault && m.rows[0].email == "me@example.com")
 
     m.startAdd()
     #expect(m.adding && m.formCopyFrom == "default")
@@ -297,57 +253,163 @@ private func ccStatus(enabled: Bool, testMode: Bool, managed: Bool = false, laun
     m.confirmRemove()
     #expect(m.rows.count == 1 && m.removing == nil && (m.info ?? "").contains("还在"))
 
-    proxyOn.v = false
-    await m.load()
-    #expect(!m.proxyOverrides)
 }
 
-/// v0.75：账号的“经第四道联网”——改这个账号自己的 settings.json 的 env：别的键原样保留，原有的代理变量记下、关掉时还原；
-/// 关掉时被用户改过的变量不动；符号链接、坏 JSON 拒绝。
+/// 写一份 caibao 自己的配置（本地口令、监听地址），模拟装好了 caibao。
+private func writeCaibaoConfig(_ home: String, pass: String = "p0ss", listen: String? = nil) throws {
+    let l = listen.map { ",\"listen\":\"\($0)\"" } ?? ""
+    try write(Caibao.installDir(home: home) + "/caibao.json", "{\"relay\":\"r:1\",\"token\":\"t\",\"local_password\":\"\(pass)\"\(l)}")
+}
+
+/// v0.78：账号的“经 caibao 联网”——改这个账号自己的 settings.json 的 env，指向 caibao 的本地代理（口令和地址读 caibao.json）：
+/// 别的键原样保留，原有的代理变量记下、关掉时还原；关掉时被用户改过的变量不动；没装 caibao、符号链接、坏 JSON 拒绝；
+/// 以前写过的旧第四道（47821）认得出，打开时改成 caibao、关掉时还原。
 @MainActor
-@Test func ccViaFallback() async throws {
+@Test func ccViaCaibao() async throws {
     let home = try tempHome()
     let s = CCAccounts(home: home)
     _ = try s.add(name: "caibao", dir: "", note: "", copyFrom: nil)
     let a = try #require(s.find(try s.load(), "caibao"))
     let path = s.settingsPath(a)
     try write(path, #"{"model":"opus","env":{"HTTPS_PROXY":"http://127.0.0.1:7890","FOO":"1"}}"#)
-    #expect(!s.viaFallback(a))
-    try s.setViaFallback("caibao", true)
-    #expect(s.viaFallback(a))
+    #expect(throws: CCAccountsError.self) { try s.setViaCaibao("caibao", true) } // 没装 caibao
+    #expect(try s.load().proxyBackups == nil, "没装时什么都不记")
+    try writeCaibaoConfig(home)
+    #expect(try s.caibaoProxyURL(action: "x") == "http://caibao:p0ss@127.0.0.1:7891")
+    #expect(!s.viaCaibao(a))
+    try s.setViaCaibao("caibao", true)
+    #expect(s.viaCaibao(a) && !s.viaLegacyFallback(a))
     func env() throws -> [String: Any] {
         let o = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: path))) as! [String: Any]
         #expect(o["model"] as? String == "opus")
         return o["env"] as? [String: Any] ?? [:]
     }
     var e = try env()
-    #expect(e["FOO"] as? String == "1" && e["https_proxy"] as? String == CCAccounts.fallbackProxyURL
-            && e["NO_PROXY"] as? String == CCAccounts.fallbackNoProxy && e.count == 7)
+    #expect(e["FOO"] as? String == "1" && e["https_proxy"] as? String == "http://caibao:p0ss@127.0.0.1:7891"
+            && e["NO_PROXY"] as? String == CCAccounts.caibaoNoProxy && e.count == 7)
     #expect(try s.load().proxyBackups?["caibao"] == ["HTTPS_PROXY": "http://127.0.0.1:7890"])
-    try s.setViaFallback("caibao", true) // 再打开一次：备份不被我们的值覆盖
+    try s.setViaCaibao("caibao", true) // 再打开一次：备份不被我们的值覆盖
     #expect(try s.load().proxyBackups?["caibao"] == ["HTTPS_PROXY": "http://127.0.0.1:7890"])
-    try s.setViaFallback("caibao", false)
+    try s.setViaCaibao("caibao", false)
     e = try env()
-    #expect(!s.viaFallback(a) && e.count == 2 && e["HTTPS_PROXY"] as? String == "http://127.0.0.1:7890" && e["FOO"] as? String == "1")
+    #expect(!s.viaCaibao(a) && e.count == 2 && e["HTTPS_PROXY"] as? String == "http://127.0.0.1:7890" && e["FOO"] as? String == "1")
     #expect(try s.load().proxyBackups == nil)
+
+    // caibao 改了监听地址：照 caibao.json 写；不是 127.0.0.1 的拒绝
+    try writeCaibaoConfig(home, listen: "127.0.0.1:7999")
+    #expect(try s.caibaoProxyURL(action: "x") == "http://caibao:p0ss@127.0.0.1:7999")
+    try writeCaibaoConfig(home, listen: "0.0.0.0:7891")
+    #expect(throws: CCAccountsError.self) { try s.caibaoProxyURL(action: "x") }
+    try writeCaibaoConfig(home)
 
     // 没有 settings.json：打开时新建、关掉后去掉 env；用户改过的变量关掉时不动
     let b = try s.add(name: "b", dir: "", note: "", copyFrom: nil).account
-    try s.setViaFallback("b", true)
-    #expect(s.viaFallback(b))
+    try s.setViaCaibao("b", true)
+    #expect(s.viaCaibao(b))
     var o = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: s.settingsPath(b)))) as! [String: Any]
     var be = o["env"] as! [String: Any]
     be["http_proxy"] = "http://mine:1"
     o["env"] = be
     try write(s.settingsPath(b), String(decoding: try JSONSerialization.data(withJSONObject: o), as: UTF8.self))
-    try s.setViaFallback("b", false)
+    try s.setViaCaibao("b", false)
     o = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: s.settingsPath(b)))) as! [String: Any]
     #expect((o["env"] as? [String: Any])?.count == 1 && (o["env"] as? [String: Any])?["http_proxy"] as? String == "http://mine:1")
 
+    // 旧第四道（v0.75–v0.77 写的 47821）：认得出；打开改成 caibao，备份仍是更早的原值；关掉还原
+    let c = try s.add(name: "c", dir: "", note: "", copyFrom: nil).account
+    try write(s.settingsPath(c), #"{"env":{"https_proxy":"http://127.0.0.1:47821","HTTPS_PROXY":"http://127.0.0.1:47821","no_proxy":"localhost,127.0.0.1,::1"}}"#)
+    var f = try s.load()
+    f.proxyBackups = ["c": ["HTTPS_PROXY": "http://old:1"]]
+    try s.save(f)
+    #expect(s.viaLegacyFallback(c) && !s.viaCaibao(c))
+    try s.setViaCaibao("c", true)
+    let cBackup = try s.load().proxyBackups?["c"]
+    #expect(s.viaCaibao(c) && !s.viaLegacyFallback(c) && cBackup == ["HTTPS_PROXY": "http://old:1"])
+    try s.setViaCaibao("c", false)
+    o = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: s.settingsPath(c)))) as! [String: Any]
+    #expect(o["env"] as? [String: String] == ["HTTPS_PROXY": "http://old:1"])
+    // 旧第四道直接关掉：也还原
+    try write(s.settingsPath(c), #"{"env":{"HTTPS_PROXY":"http://127.0.0.1:47821"}}"#)
+    try s.setViaCaibao("c", false)
+    o = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: s.settingsPath(c)))) as! [String: Any]
+    #expect(o["env"] == nil)
+
     // 坏 JSON、符号链接：拒绝、不改
     try write(path, "{bad")
-    #expect(throws: CCAccountsError.self) { try s.setViaFallback("caibao", true) }
+    #expect(throws: CCAccountsError.self) { try s.setViaCaibao("caibao", true) }
     try FileManager.default.removeItem(atPath: path)
     try FileManager.default.createSymbolicLink(atPath: path, withDestinationPath: home + "/elsewhere.json")
-    #expect(throws: CCAccountsError.self) { try s.setViaFallback("caibao", true) }
+    #expect(throws: CCAccountsError.self) { try s.setViaCaibao("caibao", true) }
+}
+
+// ---- caibao 线路（v0.77） ----
+
+/// 校验：整理下载地址；各项不对时给面向用户的话。脚本：先删自己、不带 --initenv/--dns、值都经单引号转义。
+@Test func caibaoValidateAndScript() throws {
+    let ok = CaibaoInstallForm(base: " https://203.0.113.5:8788/dl/install.sh ", relay: "203.0.113.5:8444", token: "tok'en$x", fingerprint: "AB:cd:01" + String(repeating: "f", count: 40))
+    guard case let .success(f) = Caibao.validate(ok) else { Issue.record("应通过"); return }
+    #expect(f.base == "https://203.0.113.5:8788/dl" && f.token == "tok'en$x")
+    for (bad, word) in [(CaibaoInstallForm(base: "http://x/dl", relay: ok.relay, token: "t", fingerprint: ok.fingerprint), "https://"),
+                        (CaibaoInstallForm(base: ok.base, relay: "203.0.113.5", token: "t", fingerprint: ok.fingerprint), "地址:端口"),
+                        (CaibaoInstallForm(base: ok.base, relay: "h:70000", token: "t", fingerprint: ok.fingerprint), "地址:端口"),
+                        (CaibaoInstallForm(base: ok.base, relay: ok.relay, token: "a b", fingerprint: ok.fingerprint), "token"),
+                        (CaibaoInstallForm(base: ok.base, relay: ok.relay, token: "", fingerprint: ok.fingerprint), "token"),
+                        (CaibaoInstallForm(base: ok.base, relay: ok.relay, token: "t", fingerprint: "xyz"), "指纹")] {
+        guard case let .failure(e) = Caibao.validate(bad) else { Issue.record("应拒绝：\(bad)"); continue }
+        #expect(e.text.hasPrefix("安装 caibao失败：") && e.text.contains(word), "\(e.text)")
+    }
+    let s = Caibao.installScript(f)
+    let lines = s.split(separator: "\n").map(String.init)
+    #expect(lines[0] == "#!/bin/zsh" && lines[1].hasPrefix("rm -f -- \"$0\""), "第一件事是删掉自己")
+    #expect(s.contains("'https://203.0.113.5:8788/dl/install.sh'") && s.contains("--proto '=https'"))
+    #expect(s.contains("--token 'tok'\\''en$x'"), "token 经单引号转义")
+    #expect(!s.contains("--initenv") || s.contains("不带 --initenv"), "不带 --initenv")
+    #expect(!s.contains(" --dns ") && !s.contains("sudo"))
+}
+
+/// 状态：程序可执行才算装了；Agent 按探测结果。
+@Test func caibaoStatus() throws {
+    let home = try tempHome()
+    #expect(Caibao.status(home: home, probe: { _ in false }) == CaibaoStatus(installed: false, agentUp: false))
+    let bin = Caibao.binary(home: home)
+    try write(bin, "#!/bin/sh\n")
+    #expect(Caibao.status(home: home, probe: { _ in false }).installed == false, "不可执行不算")
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bin)
+    #expect(Caibao.status(home: home, probe: { $0 == 7891 }) == CaibaoStatus(installed: true, agentUp: true))
+}
+
+/// 页面模型：填错不开终端；填对写脚本（0700）、开终端、清掉 token；装好之后账号的“经 caibao 联网”开关。
+@MainActor @Test func caibaoModel() async throws {
+    let home = try tempHome()
+    let opened = Box<[URL]>([])
+    let st = Box(CaibaoStatus(installed: false, agentUp: false))
+    let t = FakeTransport { _ in json(404, "{}") }
+    let m = CCAccountsModel(client: APIClient(transport: t), store: CCAccounts(home: home, launchDir: home + "/launch"),
+                            openTerminal: { url in opened.v.append(url); return nil }, caibaoProbe: { st.v })
+    await m.load()
+    #expect(m.caibao.installed == false)
+
+    m.startCaibaoInstall()
+    m.caibaoForm = CaibaoInstallForm(base: "https://203.0.113.5:8788/dl", relay: "203.0.113.5:8444", token: "", fingerprint: String(repeating: "a", count: 64))
+    #expect(await m.submitCaibaoInstall() == false && opened.v.isEmpty && m.caibaoInstalling && m.caibaoFormError?.contains("token") == true)
+    m.caibaoForm.token = "secret-token"
+    #expect(await m.submitCaibaoInstall())
+    let url = try #require(opened.v.first)
+    let body = try String(contentsOf: url, encoding: .utf8)
+    #expect(perm(url.path) == 0o700 && body.contains("secret-token"))
+    #expect(!m.caibaoInstalling && m.caibaoForm.token.isEmpty && m.info == L10n.cbStarted)
+
+    st.v = CaibaoStatus(installed: true, agentUp: true)
+    m.refreshCaibao()
+    #expect(m.caibao.agentUp)
+    _ = try CCAccounts(home: home).add(name: "caibao", dir: "", note: "", copyFrom: nil)
+    try writeCaibaoConfig(home)
+    await m.load()
+    let row = try #require(m.rows.first { $0.account.name == "caibao" })
+    #expect(!row.viaCaibao && !row.legacyFallback)
+    #expect(!FileManager.default.fileExists(atPath: home + "/.claude-caibao/settings.json"), "装 caibao 不碰账号的 Claude 配置")
+    m.setViaCaibao(row, true)
+    #expect(m.rows.first { $0.account.name == "caibao" }?.viaCaibao == true && m.info == L10n.ccViaCaibaoDone("caibao", home + "/.claude-caibao/settings.json"))
+    m.setViaCaibao(try #require(m.rows.first { $0.account.name == "caibao" }), false)
+    #expect(m.rows.first { $0.account.name == "caibao" }?.viaCaibao == false && m.info == L10n.ccViaCaibaoUndone("caibao"))
 }

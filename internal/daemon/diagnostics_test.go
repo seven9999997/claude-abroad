@@ -43,7 +43,7 @@ func TestDiagnosticsRedacted(t *testing.T) {
 		}
 	}
 	var dg Diagnostics
-	if json.Unmarshal(raw, &dg) != nil || dg.Version.Go == "" || dg.Status.State != "ENABLED" || len(dg.LaunchGuard.Layers) != 4 {
+	if json.Unmarshal(raw, &dg) != nil || dg.Version.Go == "" || dg.Status.State != "ENABLED" || len(dg.LaunchGuard.Layers) != 3 {
 		t.Fatalf("诊断包内容不全：%s", raw)
 	}
 }

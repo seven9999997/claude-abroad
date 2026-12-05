@@ -72,7 +72,8 @@ type RealParams struct {
 	FetchSource func(ctx context.Context, url string, viaHost bool) ([]byte, error)
 	// ResolverLock 是 Claude 域名解析锁（M6-3；nil 时不报告、冲突检查跳过这一项）。
 	ResolverLock *resolverlock.Lock
-	// ClaudeSettings 是 Claude Code 的托管设置分片（M6-3b；nil 时不报告、冲突检查跳过这一项）。
+	// ClaudeSettings 是以前版本写过的 Claude Code 托管设置分片（2026-12-03 起不再写；nil 时不清理）：启动和卸载时
+	// 按记录删掉我们自己写的那一个文件。
 	ClaudeSettings *claudecfg.Settings
 	// LaunchGuard 是启动管控的第三层（M6-4b；nil 时不扫描、不结束）。
 	LaunchGuard *claudeproc.LaunchGuard
@@ -146,19 +147,6 @@ func NewRealSystem(p RealParams) (System, error) {
 	chk := &preflight.Checker{R: p.Net, Root: p.RootFS, Home: p.HomeFS, OurUtun: h.name, FirstHop: p.FirstHop}
 	if lk := p.ResolverLock; lk != nil {
 		chk.ResolverConflicts = func() []string { return lk.Check().Conflicts }
-	}
-	if cs := p.ClaudeSettings; cs != nil {
-		chk.ClaudeSettingsConflicts = func() []string {
-			var out []string
-			for _, c := range cs.Conflicts() {
-				if c.Var == "" {
-					out = append(out, c.File+"：解析不了")
-				} else {
-					out = append(out, c.File+"："+c.Var)
-				}
-			}
-			return out
-		}
 	}
 	if p.Env != nil && p.Env.Conflicts == nil { // 第 11 项复用冲突检查（带上我们自己的 utun 名）
 		env := *p.Env

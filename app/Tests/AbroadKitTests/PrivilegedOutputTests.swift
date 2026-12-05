@@ -187,3 +187,28 @@ func goGateReasons() throws -> [String] {
         #expect(!src.contains("gate.reasons?.joined") && !src.contains("gate.reasons!.joined"), "\(name) 直接拼了原因代码")
     }
 }
+
+/// 成功后自动关掉结果框、窗口顶上提示，到时自动消失；失败时结果框留着（2026-12-03）。
+@MainActor @Test func closesOnSuccess() async throws {
+    let ok = "---STEP main apply---\n{\"ok\":true}\n---STDERR---\n---STEP main apply---\nRESULT=0\n"
+    let runner = FakeRunner()
+    runner.result = .finished(stdout: ok)
+    let c = APIClient(transport: FakeTransport { FakePrivDaemon().handle($0) })
+    let s = PrivilegedSession(client: c, runner: runner, files: InputFiles(directory: tempDir()), closesOnSuccess: true)
+    s.completedNoteSeconds = 0.1
+    var refreshed = 0
+    await s.present([.mainApply], terminal: TerminalPrompt(commands: []), onTerminal: { _ in }, onDone: { refreshed += 1 })
+    await s.userTappedExecute()
+    #expect(s.request == nil && s.phase == .none && refreshed == 1, "成功后结果框关掉、页面刷新了")
+    #expect(s.completedNote == L10n.privExit(0))
+    try await Task.sleep(for: .milliseconds(400))
+    #expect(s.completedNote == nil, "提示到时自动消失")
+
+    // 失败：结果框留着看输出，不出提示
+    runner.result = .finished(stdout: "---STEP main apply---\n---STDERR---\n---STEP main apply---\n出错了\nRESULT=1\n")
+    await s.present([.mainApply], terminal: TerminalPrompt(commands: []), onTerminal: { _ in }, onDone: {})
+    await s.userTappedExecute()
+    guard case let .done(okFlag, _, _) = s.phase else { Issue.record("没有结果"); return }
+    #expect(!okFlag && s.request != nil && s.completedNote == nil)
+    await s.userClosed()
+}

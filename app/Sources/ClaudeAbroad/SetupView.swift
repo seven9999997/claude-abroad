@@ -9,6 +9,8 @@ struct SetupView: View {
     @ObservedObject var main: MainProxyModel
     @ObservedObject var status: StatusModel
     @ObservedObject var service: ServiceInstallModel
+    /// caibao 线路（v0.77）：后台服务装好后，在这一步可选地一起装上。
+    @ObservedObject var accounts: CCAccountsModel
 
     var body: some View {
         HStack(spacing: 0) {
@@ -48,6 +50,7 @@ struct SetupView: View {
             .background(Palette.window)
         }
         .task { await setup.refresh() }
+        .sheet(isPresented: $accounts.caibaoInstalling) { CaibaoInstallSheet(model: accounts) }
     }
 
     /// 左栏：应用图标、标题和四步。做完的一步是实心勾，当前一步加粗、圆圈用强调色。
@@ -152,6 +155,10 @@ struct SetupView: View {
                                     IconBadge(symbol: "checkmark.circle.fill", tone: .success, size: 32)
                                     Text(L10n.setupServiceOK).font(.system(size: 13, weight: .semibold))
                                 }
+                            }
+                            CaibaoSection(model: accounts, title: L10n.cbSetupTitle, subtitle: L10n.cbSetupText)
+                            if let info = accounts.info, info == L10n.cbStarted {
+                                ToneNote(tone: .success, text: info, symbol: "terminal")
                             }
                         } else {
                             if service.showsInstall { // 阶段 B（v0.71c）：应用里安装（点了先弹确认框，再点“执行”才输密码）

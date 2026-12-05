@@ -81,14 +81,6 @@ func (d *Daemon) diagnostics(includeDomains bool) Diagnostics {
 	dg.ClaudeDomains.Count = cd.Count
 	if includeDomains {
 		dg.ClaudeDomains.Domains = cd.Domains
-	} else if cc := dg.Status.ClaudeCode; cc != nil && len(cc.Recent) > 0 {
-		// 本机代理端口的最近连接里也有目的域名：默认去掉（程序名和去向留着），和清单同样的规则（M6-12）
-		c := *cc
-		c.Recent = append([]ClaudeProxyConn(nil), cc.Recent...)
-		for i := range c.Recent {
-			c.Recent[i].Host = ""
-		}
-		dg.Status.ClaudeCode = &c
 	}
 	return dg
 }

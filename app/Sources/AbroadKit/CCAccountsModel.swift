@@ -1,5 +1,6 @@
 // “Claude Code 账号”页的视图模型（设计 10.5）：列出账号（默认账号在前）、新建、改备注、删除记录。
-// 账号的文件由 CCAccounts 以当前用户读写，不经过后台服务；只为“第四道开着时托管设置会盖过各账号的代理变量”这一条提示读一次后台。
+// 账号的文件由 CCAccounts 以当前用户读写，不经过后台服务。v0.78：第四道就是 caibao（账号开关把 settings.json 的代理指向
+// caibao 的本地代理），abroadd 的 47821 本机代理和“管所有”已删除。
 import AbroadAPI
 import Foundation
 
@@ -13,8 +14,10 @@ public struct CCAccountRow: Sendable, Equatable, Identifiable {
     public var command: String
     /// 套在别的工具前面（abroad cc-account run <名字> -- <命令>）。
     public var wrap: String
-    /// v0.75：这个账号的 settings.json 把代理指向第四道的本机代理。
-    public var viaFallback: Bool = false
+    /// 这个账号的 settings.json 把代理指向 caibao 的本地代理（v0.78）。
+    public var viaCaibao: Bool = false
+    /// 还指向已删除的第四道 47821（v0.78 之前打开过开关）：连不上，提示改过来。
+    public var legacyFallback: Bool = false
     public var id: String { account.id }
 }
 
@@ -26,10 +29,6 @@ public final class CCAccountsModel: PageModel {
     public let store: CCAccounts
     private let openTerminal: TerminalOpener
     @Published public private(set) var rows: [CCAccountRow] = []
-    /// 第四道开着且真的写了托管设置（“管所有”，会盖过各账号 settings.json 里的代理变量；只监听、测试模式不算）。
-    @Published public private(set) var proxyOverrides = false
-    /// 第四道（caibao 兜底）的状态；后台连不上时为 nil（页面不显示开关）。
-    @Published public private(set) var claudeProxy: ClaudeProxyState?
     /// 完成一项操作后的提示。
     @Published public private(set) var info: String?
 
@@ -52,21 +51,26 @@ public final class CCAccountsModel: PageModel {
     /// 展开了“命令行用法”的账号。
     @Published public var expanded: Set<String> = []
 
+    /// caibao 线路（v0.77）：本机装没装、Agent 在不在；安装表单。
+    @Published public private(set) var caibao: CaibaoStatus
+    @Published public var caibaoInstalling = false
+    @Published public var caibaoForm = CaibaoInstallForm()
+    @Published public private(set) var caibaoFormError: String?
+    private let caibaoProbe: @MainActor () -> CaibaoStatus
+
     public init(client: APIClient, store: CCAccounts = CCAccounts(), privileged: PrivilegedSession? = nil,
-                openTerminal: @escaping TerminalOpener = { _ in L10n.ccNoTerminal }) {
+                openTerminal: @escaping TerminalOpener = { _ in L10n.ccNoTerminal },
+                caibaoProbe: @escaping @MainActor () -> CaibaoStatus = { CaibaoStatus(installed: false, agentUp: false) }) {
         self.store = store
         self.openTerminal = openTerminal
+        self.caibaoProbe = caibaoProbe
+        caibao = caibaoProbe()
         super.init(client: client, privileged: privileged)
     }
 
     override public func load() async {
+        refreshCaibao()
         reloadRows()
-        if case .ok(let st) = await client.status() {
-            claudeProxy = ClaudeProxyState(launchControlOn: st.launchControl ?? (st.resolverLock != nil || st.claudeCode != nil), claudeCode: st.claudeCode)
-        } else {
-            claudeProxy = nil
-        }
-        proxyOverrides = claudeProxy?.managed ?? false
     }
 
     func reloadRows() {
@@ -76,7 +80,7 @@ public final class CCAccountsModel: PageModel {
                 let c = store.command(a, in: f)
                 return CCAccountRow(account: a, configDir: store.configDir(a), email: store.loginEmail(a),
                                     launch: CCAccounts.launchCommand(a, command: c), alias: CCAccounts.aliasLine(a, command: c),
-                                    command: c, wrap: CCAccounts.runCommand(a, c), viaFallback: store.viaFallback(a))
+                                    command: c, wrap: CCAccounts.runCommand(a, c), viaCaibao: store.viaCaibao(a), legacyFallback: store.viaLegacyFallback(a))
             }
             state = .loaded
         } catch {
@@ -194,19 +198,14 @@ public final class CCAccountsModel: PageModel {
         path == store.home ? "~" : path.hasPrefix(store.home + "/") ? "~" + path.dropFirst(store.home.count) : path
     }
 
-    /// 第四道的开关：先弹确认框（后果写在里面），用户点“执行”后经系统密码框执行；完成后重新读状态。
-    public func setClaudeProxy(_ on: Bool) async {
-        guard let c = claudeProxy, c.switchShown, c.enabled != on else { return }
-        await userTappedPrivileged(.claudeProxy(on: on))
-    }
-
-    /// 这个账号经不经第四道联网（改它自己的 settings.json，以当前用户身份，不经后台、不要密码）。
-    public func setViaFallback(_ row: CCAccountRow, _ on: Bool) {
-        guard row.viaFallback != on else { return }
+    /// 这个账号经不经 caibao 联网（改它自己的 settings.json，以当前用户身份，不经后台、不要密码）。
+    /// 还指向旧第四道（47821）的账号，打开时改成 caibao，关掉时还原。
+    public func setViaCaibao(_ row: CCAccountRow, _ on: Bool) {
+        guard row.viaCaibao != on || row.legacyFallback else { return }
         do {
-            try store.setViaFallback(row.account.name, on)
+            try store.setViaCaibao(row.account.name, on)
             notice = nil
-            info = on ? L10n.ccViaFallbackDone(row.account.name, store.settingsPath(row.account)) : L10n.ccViaFallbackUndone(row.account.name)
+            info = on ? L10n.ccViaCaibaoDone(row.account.name, store.settingsPath(row.account)) : L10n.ccViaCaibaoUndone(row.account.name)
         } catch {
             notice = Notice(kind: .error, text: ErrorText(raw: (error as? CCAccountsError)?.text ?? error.localizedDescription))
         }
@@ -214,4 +213,44 @@ public final class CCAccountsModel: PageModel {
     }
 
     public func dismissInfo() { info = nil }
+
+    // MARK: caibao 线路（v0.77）
+
+    public func refreshCaibao() { caibao = caibaoProbe() }
+
+    /// 打开安装表单（重装时也从空表单开始：token 不留在内存里）。
+    public func startCaibaoInstall() {
+        caibaoForm = CaibaoInstallForm()
+        caibaoFormError = nil
+        caibaoInstalling = true
+    }
+
+    /// 校验后在终端里运行安装脚本；成功打开终端就关表单、清掉 token。返回是否已交给终端。
+    @discardableResult
+    public func submitCaibaoInstall() async -> Bool {
+        let f: CaibaoInstallForm
+        switch Caibao.validate(caibaoForm) {
+        case .failure(let e):
+            caibaoFormError = e.text
+            return false
+        case .success(let ok):
+            f = ok
+        }
+        do {
+            let url = try store.writeTerminalScript(Caibao.installScript(f), name: "caibao-install")
+            if let err = await openTerminal(url) {
+                store.removeTerminalScript(url)
+                caibaoFormError = L10n.ccOpenTerminalFailed(err)
+                return false
+            }
+        } catch {
+            caibaoFormError = (error as? CCAccountsError)?.text ?? error.localizedDescription
+            return false
+        }
+        caibaoForm = CaibaoInstallForm()
+        caibaoFormError = nil
+        caibaoInstalling = false
+        info = L10n.cbStarted
+        return true
+    }
 }

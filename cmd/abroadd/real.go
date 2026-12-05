@@ -122,10 +122,8 @@ func vmLifecycle(f realFlags, lookup lookupFunc, out io.Writer) (state.VM, error
 // RealClaudeSettingsDir 是 Claude Code 的托管设置分片目录（主文件在它的上一级）。真实路径只在这里出现（源码检查）。
 const RealClaudeSettingsDir = "/Library/Application Support/ClaudeCode/managed-settings.d"
 
-// RealClaudeProxyAddr 是第四层的本机代理端口（静态写在托管设置里）。
-var RealClaudeProxyAddr = "127.0.0.1:" + strconv.Itoa(claudecfg.DefaultPort)
-
-// claudeSettings 组装 Claude Code 的托管设置（M6-3b）：只组装，写入在首次准备（M6-8）、删除在卸载（M6-5）。
+// claudeSettings 组装以前的版本写过的 Claude Code 托管设置分片的位置（2026-12-03 起不再写）：abroadd 启动时和卸载时
+// 按记录删掉我们自己写的那一个文件。
 func claudeSettings(f realFlags) *claudecfg.Settings {
 	return &claudecfg.Settings{Dir: RealClaudeSettingsDir, RecordDir: f.stateDir}
 }
@@ -184,21 +182,19 @@ func claudeService(skip bool, fakeDir string, logger *log.Logger) (*claudeproc.S
 }
 
 // controlParts 是启动管控的几样东西（M6-4b-1 返工）：只有带 --launch-control 才有——首次准备（写解析锁）、
-// 第三层、第四道（托管设置和本机代理端口；v0.68 起是持久化的开关、默认关，开关由 abroadd 自己存在状态目录里，
-// 这里只把它们接上）。不带时都为空：真实模式和 M6 之前完全相同（M2–M5 的真机脚本就是这样运行的）。
+// 第三层、以前的版本写过的托管设置分片的清理。不带时都为空：真实模式和 M6 之前完全相同（M2–M5 的真机脚本就是这样运行的）。
 type controlParts struct {
-	lock      *resolverlock.Lock
-	settings  *claudecfg.Settings
-	guard     *claudeproc.LaunchGuard
-	firstRun  bool
-	proxyAddr string
+	lock     *resolverlock.Lock
+	settings *claudecfg.Settings
+	guard    *claudeproc.LaunchGuard
+	firstRun bool
 }
 
 func launchControlParts(f realFlags, guard *claudeproc.LaunchGuard) controlParts {
 	if !f.launchControl {
 		return controlParts{}
 	}
-	return controlParts{lock: resolverLock(f), settings: claudeSettings(f), guard: guard, firstRun: true, proxyAddr: RealClaudeProxyAddr}
+	return controlParts{lock: resolverLock(f), settings: claudeSettings(f), guard: guard, firstRun: true}
 }
 
 // regionVM 选地区同步的虚拟机一侧：带 --dev-skip-region 时返回 nil，地区同步的依赖都不接（启用、应用主代理都不读
@@ -283,16 +279,15 @@ func runReal(f realFlags, stderr io.Writer, ready func(string, func())) int {
 		VMRegion: regionVM(f, logger),             // 地区（M4-5）：Mac 一侧经 netR 执行，登录用户读 /dev/console 的属主
 		Env:      realEnvDeps(claude, direct, dp), // 环境检测（M4-6a、6b）
 		// Claude 域名解析锁（M6-3）：状态接口和冲突检查读它；写入和删除不在这里。
-		// 启动管控（解析锁、托管设置、第三层、首次准备、本机代理端口）只有带 --launch-control 才接（M6-4b-1 返工）。
+		// 启动管控（解析锁、第三层、首次准备、以前写过的托管设置的清理）只有带 --launch-control 才接（M6-4b-1 返工）。
 		ResolverLock: ctl.lock,
-		// 第四层（M6-3b）：Claude Code 的托管设置（状态和冲突检查读它）。
+		// 以前的版本写过的 Claude Code 托管设置分片：启动和卸载时按记录删掉我们自己写的（2026-12-03 起不再写）。
 		ClaudeSettings: ctl.settings,
 		// 启动管控的第三层（M6-4b）：不允许启动时每 200 毫秒扫描、结束确认过的 Claude 进程。
 		LaunchGuard: ctl.guard, LaunchControl: f.launchControl,
 		// 程序完整性校验（M6-7）：清单的摘要在构建时写进程序；没给清单时不校验。
 		Integrity: integrityChecker(f),
-		// 首次准备（M6-8a）：第一次启动时写入解析锁（v0.68 起不写托管设置）；开发构建只管测试域名时第四道打开也只监听、
-		// 不写托管设置（测试模式）。
+		// 首次准备（M6-8a）：第一次启动时写入解析锁；开发构建只管测试域名。
 		FirstRun: ctl.firstRun, PrepareTestOnly: f.resolverTest,
 	})
 	if err != nil {
@@ -309,8 +304,7 @@ func runReal(f realFlags, stderr io.Writer, ready func(string, func())) int {
 		logger.Printf("调用方签名校验：未启用（这次构建没有签名证书）")
 	}
 	d, err := daemon.Start(context.Background(), daemon.Options{StateDir: f.stateDir, Sys: sys, Log: logger, SocketDir: f.socketDir,
-		Verifier:        verifier,
-		ClaudeProxyAddr: ctl.proxyAddr, // 第四层的本机代理端口（M6-3b；只有带 --launch-control；第四道打开时才监听）
+		Verifier: verifier,
 		// M6-2b：运行时目录沿用 socket 目录（/var/run/claude-abroad，重启后清空）：给开机时的 guard 写标记、收养它的启用引用。
 		RunDir: f.socketDir,
 		// M6-11b：回国拦截被重新加载时只清到那几段的连接状态（默认关，等真机结论）。

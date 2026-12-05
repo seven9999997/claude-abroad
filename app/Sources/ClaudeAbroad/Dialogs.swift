@@ -184,7 +184,6 @@ struct PrivilegedSheet: View {
                         }
                         if let b = r.blocked { ToneNote(tone: .failure, text: b, symbol: "xmark.octagon") }
                         preview(r)
-                        if r.claudeProxy != nil { claudeProxy } // v0.72：回国确认里选第四道
                         if !r.removes.isEmpty { // 阶段 B：卸载会删除的东西（只读卸载预览给的）
                             CardSection(L10n.serviceRemoves) {
                                 ForEach(Array(r.removes.enumerated()), id: \.offset) { i, x in
@@ -223,7 +222,7 @@ struct PrivilegedSheet: View {
                             .disabled(session.phase == .running)
                         Button(L10n.privExecute, action: { Task { await session.userTappedExecute() } })
                             .buttonStyle(PrimaryButtonStyle())
-                            .disabled(session.phase != .confirming || r.blocked != nil || session.claudeProxyBlocked)
+                            .disabled(session.phase != .confirming || r.blocked != nil)
                     }
                 }
             }
@@ -296,20 +295,6 @@ struct PrivilegedSheet: View {
         }
     }
 
-    /// 回国确认里第四道的勾选（初值等于现状）和按勾选的说明；勾选打开且有冲突时列出冲突，“执行”不可点。
-    @ViewBuilder private var claudeProxy: some View {
-        CardSection(L10n.claudeCodeTitle) {
-            CardRow { Toggle(L10n.restoreClaudeProxyOption, isOn: $session.claudeProxyOn).disabled(session.phase != .confirming) }
-            ForEach(Array(session.claudeProxyLines.enumerated()), id: \.offset) { _, l in
-                RowSeparator()
-                CardRow { Text(l).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-            }
-        }
-        if session.claudeProxyBlocked {
-            ToneNote(tone: .failure, text: L10n.restoreClaudeProxyBlocked(session.claudeProxyConflicts), symbol: "xmark.octagon")
-        }
-    }
-
     @ViewBuilder private var result: some View {
         switch session.phase {
         case .running:
@@ -318,9 +303,7 @@ struct PrivilegedSheet: View {
                 Text(L10n.privRunning).foregroundStyle(.secondary)
             }
         case let .done(ok, message, output):
-            if ok && session.warning { // 回国已完成、但第四道没有切换（v0.72）
-                ToneNote(tone: .attention, text: message, symbol: "exclamationmark.triangle")
-            } else if ok {
+            if ok {
                 ToneNote(tone: .success, text: message, symbol: "checkmark.circle")
             } else {
                 ErrorBlock(text: ErrorText(raw: message))

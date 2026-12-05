@@ -99,11 +99,6 @@ file abroadd/allow-lan.json json
   root daemon.LANSetting(struct)
   type daemon.LANSetting
     AllowLAN json="allow_lan" bool(bool)
-file abroadd/claude-proxy-switch.json json
-  root daemon.claudeSwitchFile(struct)
-  type daemon.claudeSwitchFile
-    Version json="version" int(int)
-    On json="on" bool(bool)
 file abroadd/guard-params.json json
   root guard.Params(struct)
   type guard.Params

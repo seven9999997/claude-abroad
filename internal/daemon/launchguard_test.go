@@ -170,7 +170,7 @@ func TestLaunchGuardRuleD(t *testing.T) {
 	}
 }
 
-// GET /v1/launchguard：是否允许、四层、覆盖范围、最近拦截；不含命令行和路径。
+// GET /v1/launchguard：是否允许、第一到第三层、覆盖范围、最近拦截；不含命令行和路径。
 func TestLaunchGuardAPI(t *testing.T) {
 	e := newLGEnv(t, nil)
 	e.addClaude(300, time.Now())
@@ -180,7 +180,7 @@ func TestLaunchGuardAPI(t *testing.T) {
 	if code != 200 || json.Unmarshal(raw, &v) != nil {
 		t.Fatalf("%d %s", code, raw)
 	}
-	if v.Allowed || !v.CoverAll || v.Since == nil || len(v.Layers) != 4 || len(v.Coverage) != 4 || len(v.Recent) != 1 {
+	if v.Allowed || !v.CoverAll || v.Since == nil || len(v.Layers) != 3 || len(v.Coverage) != 4 || len(v.Recent) != 1 {
 		t.Fatalf("%+v", v)
 	}
 	if !v.Layers[2].Effective || v.Layers[1].Effective {

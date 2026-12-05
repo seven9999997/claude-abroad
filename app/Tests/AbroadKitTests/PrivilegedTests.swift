@@ -115,11 +115,8 @@ func unescapeAppleScript(_ s: String) -> String? {
 func goldenCommands() throws -> String {
     let samples: [(String, [PrivilegedStep])] = [
         ("addsource", [PrivilegedStep(.addSourceURLFile(path: "@IN@", name: "订阅", viaHost: false))]),
-        ("restore-kill", [PrivilegedStep(.restoreWith(killBrowsers: true, claudeProxy: nil))]),
+        ("restore-kill", [PrivilegedStep(.restoreWith(killBrowsers: true))]),
         ("mainuse-apply", [PrivilegedStep(.mainUse(node: "n1", via: ["n2"])), PrivilegedStep(.mainApply)]),
-        // v0.72：回国确认里选第四道（参数从 arguments 来）
-        ("restore-cp-on", [PrivilegedStep(.restoreWith(killBrowsers: false, claudeProxy: true))]),
-        ("restore-kill-cp-off", [PrivilegedStep(.restoreWith(killBrowsers: true, claudeProxy: false))]),
     ]
     var out = ""
     for (name, steps) in samples {
@@ -164,8 +161,8 @@ let sampleOps: [SensitiveOperation] = [
     .exitRemove(tag: "wg"), .appSet(app: "com.x", action: "direct"), .appRemove(app: "com.x"),
     .ruleListAdd(kind: "local", item: "a"), .ruleListRemove(kind: "local", item: "a"), .ruleListAdd(kind: "pinned", item: "a"), .ruleListRemove(kind: "pinned", item: "a"),
     .ruleListAdd(kind: "offline", item: "a"), .ruleListRemove(kind: "offline", item: "a"), .ruleListAdd(kind: "nofake", item: "a"), .ruleListRemove(kind: "nofake", item: "a"),
-    .udp443(on: true), .allowLAN(on: true), .allowLAN(on: false), .claudeProxy(on: true), .claudeProxy(on: true, all: true), .claudeProxy(on: false), .strictControl(on: true), .strictControl(on: false),
-    .restoreWith(killBrowsers: true, claudeProxy: nil), .restoreWith(killBrowsers: false, claudeProxy: true), .restoreWith(killBrowsers: true, claudeProxy: false),
+    .udp443(on: true), .allowLAN(on: true), .allowLAN(on: false), .strictControl(on: true), .strictControl(on: false),
+    .restoreWith(killBrowsers: true), .restoreWith(killBrowsers: false),
 ]
 
 @Test func privilegedWhitelistFile() throws {
@@ -179,7 +176,7 @@ let sampleOps: [SensitiveOperation] = [
         let flags = row.count == 3 ? row[2].split(separator: " ").map(String.init) : []
         #expect(flags == sub.allowedFlags, "\(sub.rawValue) 的允许参数和文件里不一致")
     }
-    #expect(PrivilegedSubcommand.restore.allowedFlags == ["--kill-browsers", "--claude-proxy=on|off"])
+    #expect(PrivilegedSubcommand.restore.allowedFlags == ["--kill-browsers"])
     var used = Set<PrivilegedSubcommand>()
     for op in sampleOps {
         let m = try #require(PrivilegedSubcommand.matching(op.arguments), "\(op) 不在白名单里")
@@ -195,12 +192,13 @@ let sampleOps: [SensitiveOperation] = [
         #expect(PrivilegedSubcommand.matching(args) == nil, "\(args) 不应在白名单里")
     }
     // v0.72 反例：子命令在白名单里，但参数不在允许的参数里（或值不对）时拒绝，不拼命令
-    for args in [["restore", "--force"], ["restore", "--claude-proxy", "maybe"], ["restore", "--claude-proxy"], ["lan", "on", "--yes"]] {
+    // v0.78：--claude-proxy 已删除，也要拒绝
+    for args in [["restore", "--force"], ["restore", "--claude-proxy", "on"], ["restore", "--claude-proxy"], ["lan", "on", "--yes"]] {
         #expect(throws: PrivilegedCommandError.self, "\(args) 应被拒绝") {
             try PrivilegedCommand.checkFlags(PrivilegedSubcommand.matching(args)!, Array(args.dropFirst(PrivilegedSubcommand.matching(args)!.words.count)))
         }
     }
-    for args in [["restore", "--kill-browsers", "--claude-proxy", "on"], ["restore", "--claude-proxy", "off"], ["main", "use", "n1", "--via", "n2"]] {
+    for args in [["restore", "--kill-browsers"], ["restore"], ["main", "use", "n1", "--via", "n2"]] {
         #expect(throws: Never.self) {
             try PrivilegedCommand.checkFlags(PrivilegedSubcommand.matching(args)!, Array(args.dropFirst(PrivilegedSubcommand.matching(args)!.words.count)))
         }
@@ -329,27 +327,6 @@ let sampleOps: [SensitiveOperation] = [
 
 @MainActor @Test func previewHasRecheckNote() {
     #expect(L10n.privRecheck == "执行时会按当时的情况重新列出；之后新启动的 Claude 也会被结束。")
-}
-
-/// 第四道：打开时显示三句后果，关闭时显示“关掉之后，回国后靠解析锁和回国拦截”；在设置窗口里显示。
-@MainActor @Test func claudeProxyConfirmShowsConsequences() async throws {
-    let (c, s, r, _, _) = privEnv()
-    let m = SettingsModel(client: c, authorizer: PrivilegedAuthorizer(), privileged: s)
-    await m.userTappedPrivileged(.claudeProxy(on: true))
-    #expect(s.request?.lines == L10n.claudeCodeListenConsequences && s.request?.host == .settings && r.calls.isEmpty)
-    await s.userTappedExecute()
-    #expect(r.calls.first?.command.contains("--yes --json 'claude-proxy' 'on'") == true)
-    #expect(r.calls.first?.command.contains("--all") == false)
-    await s.userClosed()
-    // v0.75：管本机所有 Claude Code（--all）
-    await m.userTappedPrivileged(.claudeProxy(on: true, all: true))
-    #expect(s.request?.lines == L10n.claudeCodeConsequences)
-    await s.userTappedExecute()
-    #expect(r.calls.last?.command.contains("--yes --json 'claude-proxy' 'on' '--all'") == true)
-    await s.userClosed()
-    await m.userTappedPrivileged(.claudeProxy(on: false))
-    #expect(s.request?.lines == [L10n.privClaudeProxyOff])
-    await s.userClosed()
 }
 
 // ---- 第 6 条：只有点击才执行 ----

@@ -52,7 +52,6 @@ func persistedFiles() []persistedEntry {
 		{"abroadd/" + RulesFile, "yaml", rs["rules.yaml"], ""},
 		{"abroadd/" + SetupFile, "json", setupFile{}, ""},
 		{"abroadd/" + LANSettingFile, "json", LANSetting{}, ""},
-		{"abroadd/" + ClaudeProxySwitchFile, "json", claudeSwitchFile{}, ""},
 		{"abroadd/" + guard.ParamsFile, "json", guard.Params{}, ""},
 		{"abroadd/" + resolverlock.RecordFile, "json", rl[resolverlock.RecordFile], ""},
 		{"abroadd/" + claudecfg.RecordFile, "json", cc[claudecfg.RecordFile], ""},

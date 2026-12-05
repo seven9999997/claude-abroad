@@ -82,13 +82,7 @@ type Options struct {
 	// RunDir 是运行时目录（M6-2b，真实模式是 /var/run/claude-abroad）：给了就为开机时的 guard 另存参数
 	// （状态目录里的 guard-params.json）、写“本次开机已加载规则”的标记、收养 guard 取得的 pf 启用引用。空时都不做。
 	RunDir string
-	// ClaudeProxyAddr 是第四层的本机代理端口（M6-3b；真实模式 127.0.0.1:47821，测试 127.0.0.1:0）；空时不监听。
-	// 只能是回环地址。假系统模式默认不监听。
-	ClaudeProxyAddr string
-	// ClaudeProxyRetry、ClaudeProxyHandshake 是端口被占用时重试的间隔、读完请求头的时限（0 用默认 5 秒、10 秒；测试注入）。
-	ClaudeProxyRetry     time.Duration
-	ClaudeProxyHandshake time.Duration
-	BootID               func() (string, error) // 本次开机的标识（nil 用 guard.BootID；测试注入）
+	BootID func() (string, error) // 本次开机的标识（nil 用 guard.BootID；测试注入）
 }
 
 // Daemon 是一个 abroadd 实例。
@@ -100,16 +94,7 @@ type Daemon struct {
 	// 借用虚拟机（docs/vm-borrow-plan.md v2）：借用进行中、当前的进度（只在内存里）。
 	borrowing atomic.Bool
 	borrow    atomic.Pointer[BorrowView]
-	// M6-3b：第四层的本机代理端口（Options.ClaudeProxyAddr 非空、第四道打开时；cpMu 保护）。
-	cproxy *claudeProxy
-	cpMu   sync.Mutex
-	// v0.68：第四道的开关（默认关）；cpSwitchMu 让打开、关闭、卸载里的清理串行。
-	cpOn        atomic.Bool
-	strictMu    sync.Mutex  // v0.76：严格管控的切换
-	cpManaged   atomic.Bool // v0.75：第四道打开时同时写了托管设置（管本机所有 Claude Code）
-	cpSwitchMu  sync.Mutex
-	writeSwitch func(path string, b []byte) error       // 测试：替换记开关（注入失败）
-	cpListen    func(addr string) (net.Listener, error) // 测试：替换监听（注入失败）
+	strictMu  sync.Mutex // v0.76：严格管控的切换
 	// M6-4b：启动管控的第三层（Sys.LaunchGuard 非空时）。
 	// M6-7：启动时完整性校验的结果（接了校验时）。
 	integrity    *integrity.Result
@@ -364,14 +349,9 @@ func Start(ctx context.Context, o Options) (*Daemon, error) {
 		}
 	}()
 
-	d.loadClaudeSwitch()   // 第四道的开关（v0.68；默认关，没有开关的安装什么都不做）
-	d.startClaudeProxy()   // 第四层的本机代理端口（M6-3b；开关关着、没配置时什么都不做）
-	d.startClaudeDomains() // 记录 Claude 访问的域名（M6-12；有数据面时）
-	d.startLaunchGuard()   // 启动管控的第三层（M6-4b；没配置时什么都不做）
-	if chk := preflightChecker(s.Preflight); chk != nil && d.cpAvailable() {
-		chk.ClaudeProxyDown = d.claudeProxyDown // 端口被占用：冲突检查的“必须处理”项
-		chk.ClaudeLayerOn = d.cpOn.Load         // 第四道关着（默认）时和它有关的两项都不出现（v0.68）
-	}
+	d.removeOldClaudeSettings() // 以前版本写过的 Claude Code 托管设置：按记录删掉我们自己的（2026-12-03 起不再写）
+	d.startClaudeDomains()      // 记录 Claude 访问的域名（M6-12；有数据面时）
+	d.startLaunchGuard()        // 启动管控的第三层（M6-4b；没配置时什么都不做）
 	if chk := preflightChecker(s.Preflight); chk != nil && s.FirstRun {
 		chk.PrepareProblem = d.prepareProblem // 首次准备没完成：阻止启用，并借这次检查再试一次（M6-8a 补审返工）
 	}
@@ -444,7 +424,6 @@ func (d *Daemon) stopInternals(closeGate bool) {
 	}
 	d.stopLaunchGuard()   // 启动管控的第三层
 	d.stopClaudeDomains() // 记录 Claude 访问的域名：最后落一次盘
-	d.stopCP()            // 第四层的本机代理端口（没在听时什么都不做）
 	if d.vmStop != nil {  // 由 abroadd 管理的虚拟机：关掉自己拉起的（先请它退出，超时强制结束）
 		d.vmStop()
 		<-d.vmDone
@@ -515,18 +494,14 @@ type Status struct {
 	Borrow *BorrowView `json:"borrow,omitempty"`
 	// M6-3：Claude 域名解析锁（第一层）的状态：是否写入、锁的域名、写法、自检结果、冲突（没有接上时没有这一项）。
 	ResolverLock *resolverlock.Status `json:"resolver_lock,omitempty"`
-	// M6-3b：第四层（Claude Code 的托管设置和本机代理端口）的状态（都没接时没有这一项）。
-	ClaudeCode *ClaudeProxyStatus `json:"claude_code,omitempty"`
 	// M6-7：程序完整性校验的结果（接了校验时；不通过时只保留断网规则、不接管、不能启用）。
 	Integrity *integrity.Result `json:"integrity,omitempty"`
 	// M6-4b-3 补审返工：最近一次回国时，用户选了“同时强制退出浏览器”但还在运行的浏览器（没能结束的、签名确认不了
 	// 所以没动的、只列出的）。只有名字。
 	BrowsersLeft []string `json:"browsers_left,omitempty"`
-	// ClaudeProxyChange：这次回国要求切换第四道时的结果（v0.72；只在回国那次应答里有，/v1/status 不带）。
-	ClaudeProxyChange *ClaudeProxyChange `json:"claude_proxy_change,omitempty"`
 	// M6-4b-1 返工：这次安装是否打开了启动管控（--launch-control）。没打开时解析锁、托管设置、第三层都“未启用”。
 	LaunchControl bool `json:"launch_control,omitempty"`
-	// M6-8a：首次准备（写入解析锁和托管设置）的结果（打开了首次准备时）。
+	// M6-8a：首次准备（写入解析锁）的结果（打开了首次准备时）。
 	Prepare *PrepareStatus `json:"prepare,omitempty"`
 	// M6-11a：回国拦截（回国后 pf 只拦 Anthropic 的地址段）。打开了首次准备时才有。
 	ReturnBlock *ReturnBlockStatus `json:"return_block,omitempty"`
@@ -584,7 +559,6 @@ func (d *Daemon) Status() Status {
 		ls := lk.Check()
 		st.ResolverLock = &ls
 	}
-	st.ClaudeCode = d.claudeCodeStatus()
 	if d.integrity != nil {
 		ir := *d.integrity
 		st.Integrity = &ir
@@ -693,12 +667,6 @@ func (d *Daemon) op(fn func(ctx context.Context) error, allowCorrupt bool) http.
 
 // exec 执行一个操作并写应答（请求体已经读过）。返回操作的错误（调用方用来判断要不要放回确认码）。
 func (d *Daemon) exec(w http.ResponseWriter, r *http.Request, fn func(ctx context.Context) error, allowCorrupt bool) error {
-	return d.execThen(w, r, fn, allowCorrupt, nil)
-}
-
-// execThen 同 exec；fn 成功之后先调用 after（可为 nil；v0.72 回国之后切第四道），再取状态写 200，after 的结果放进
-// claude_proxy_change。fn 失败时 after 不会被调用。
-func (d *Daemon) execThen(w http.ResponseWriter, r *http.Request, fn func(ctx context.Context) error, allowCorrupt bool, after func() *ClaudeProxyChange) error {
 	if !allowCorrupt && d.corrupt.Load() {
 		if _, err := d.store.Load(); err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, errBody{usererror.New("执行操作", "状态文件已损坏", state.RescueHint+"。", ErrCorruptMode).Error()})
@@ -711,13 +679,7 @@ func (d *Daemon) execThen(w http.ResponseWriter, r *http.Request, fn func(ctx co
 		writeErr(w, errCode(err), api.ErrorBody{Error: err.Error(), Code: opErrCode(err, errCode(err))})
 		return err
 	}
-	var chg *ClaudeProxyChange
-	if after != nil {
-		chg = after()
-	}
-	st := d.Status()
-	st.ClaudeProxyChange = chg
-	writeJSON(w, http.StatusOK, st)
+	writeJSON(w, http.StatusOK, d.Status())
 	return nil
 }
 
@@ -731,3 +693,53 @@ func (d *Daemon) SocketPath() string {
 
 // String 便于日志。
 func (d *Daemon) String() string { return fmt.Sprintf("abroadd(%s)", d.opts.StateDir) }
+
+// preflightChecker 取出系统依赖里的冲突检查器（真实系统和测试用的 PreflightHints）；没有时为 nil。
+func preflightChecker(p state.Preflight) *preflight.Checker {
+	switch v := p.(type) {
+	case realPreflight:
+		return v.C
+	case PreflightHints:
+		return v.C
+	case *PreflightHints:
+		return v.C
+	}
+	return nil
+}
+
+// checkIntegrity 启动时做一次完整性校验（M6-7；补审返工：在恢复状态和启动虚拟机管理器之前）。不通过时：记事件，
+// 闸门加专门的原因 integrity（一直在，不靠停用成功保证），之后不拉起虚拟机（见 Start）；断网规则照常由恢复流程或 guard
+// 保证；回国、卸载照常可用。运行中被替换不会发现，下次启动时发现。
+func (d *Daemon) checkIntegrity() {
+	c := d.opts.Sys.Integrity
+	if c == nil {
+		return
+	}
+	r := c.Check()
+	d.integrity = &r
+	if r.OK {
+		return
+	}
+	d.events.Add("integrity", "failed", r.Summary())
+	d.gate.AddReason(gatesm.ReasonIntegrity, r.Summary())
+}
+
+// integrityBad 报告完整性校验做了且不通过。
+func (d *Daemon) integrityBad() bool { return d.integrity != nil && !d.integrity.OK }
+
+// removeOldClaudeSettings 是启动时的安全清理（2026-12-03：abroadd 不再改 Claude Code 的任何配置）：以前的版本按记录
+// 写过我们自己的托管设置分片的，按记录删掉（只删内容和记录一致的那一个文件，别人的一律不碰；被改过的留下并记事件）。
+// 没有记录时什么都不做。卸载时同样按记录再删一次。
+func (d *Daemon) removeOldClaudeSettings() {
+	cs := d.opts.Sys.ClaudeSettings
+	if cs == nil {
+		return
+	}
+	left, err := cs.Remove()
+	switch {
+	case err != nil:
+		d.events.Add("claude_settings", "cleanup_failed", err.Error())
+	case left:
+		d.events.Add("claude_settings", "cleanup_left", "以前版本写的 Claude Code 托管设置被改过，没有删")
+	}
+}

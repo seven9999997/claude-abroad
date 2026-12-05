@@ -25,14 +25,11 @@ public enum SensitiveOperation: Sendable, Equatable {
     case ruleListRemove(kind: String, item: String)
     case udp443(on: Bool)
     case allowLAN(on: Bool)
-    /// 第四道（Claude Code 的本机代理）的开关（v0.68；B0 起应用里可以直接执行）。
-    /// v0.75：all 为假时只开本机代理端口（哪个账号走它在账号页选）；为真时同时写托管设置、管本机所有 Claude Code（--all）。
-    case claudeProxy(on: Bool, all: Bool = false)
     /// 严格管控（v0.76，默认关）：打开要两次确认（确认框里点“执行”之后再确认一次）。
     case strictControl(on: Bool)
-    /// 回国，带确认框里选的选项（v0.72）：同时强制退出浏览器；回国之后第四道开或关（nil = 保持现状，只在和现状不同时带）。
+    /// 回国，带确认框里选的选项：同时强制退出浏览器。
     /// .restore 是“刚点一键回国、还没有选项”的场合；执行和终端命令都用这个，参数只从 arguments 来。
-    case restoreWith(killBrowsers: Bool, claudeProxy: Bool?)
+    case restoreWith(killBrowsers: Bool)
 
     /// 是不是回国（.restore 或带选项的 .restoreWith）。
     public var isRestore: Bool {
@@ -64,10 +61,9 @@ public enum SensitiveOperation: Sendable, Equatable {
         case let .ruleListRemove(kind, item): return ["rules", kind, "rm", item]
         case let .udp443(on): return ["rules", "udp443", on ? "on" : "off"]
         case let .allowLAN(on): return ["lan", on ? "on" : "off"]
-        case let .claudeProxy(on, all): return ["claude-proxy", on ? "on" : "off"] + (on && all ? ["--all"] : [])
         case let .strictControl(on): return ["strict", on ? "on" : "off"]
-        case let .restoreWith(kill, cp):
-            return ["restore"] + (kill ? ["--kill-browsers"] : []) + (cp.map { ["--claude-proxy", $0 ? "on" : "off"] } ?? [])
+        case let .restoreWith(kill):
+            return ["restore"] + (kill ? ["--kill-browsers"] : [])
         }
     }
 

@@ -11,7 +11,7 @@ struct AccountsPage: View {
         LoadStateView(state: model.state, retry: { Task { await model.load() } }) {
             PageScroll {
                 intro
-                if let cp = model.claudeProxy { fallback(cp) }
+                CaibaoSection(model: model)
                 if let info = model.info {
                     CardSection(nil) {
                         CardRow {
@@ -35,6 +35,7 @@ struct AccountsPage: View {
         }
         .modifier(PageChrome(model: model))
         .sheet(isPresented: $model.adding) { AddAccountSheet(model: model) }
+        .sheet(isPresented: $model.caibaoInstalling) { CaibaoInstallSheet(model: model) }
         .sheet(isPresented: Binding(get: { model.editingNote != nil }, set: { if !$0 { model.editingNote = nil } })) {
             NoteSheet(model: model)
         }
@@ -51,11 +52,11 @@ struct AccountsPage: View {
         .task { await model.load() }
     }
 
-    /// 总览卡片（2026-12-02 改版）：几个账号、几个已登录、caibao 兜底开没开；右边是“添加账号”。
+    /// 总览卡片（2026-12-02 改版）：几个账号、几个已登录、几个经 caibao；右边是“添加账号”。
     private var intro: some View {
         let n = model.rows.count
         let logged = model.rows.filter { $0.email != nil }.count
-        let cp = model.claudeProxy
+        let viaCaibao = model.rows.filter(\.viaCaibao).count
         return HeroCard(
             tone: logged == n ? .pass : .checking,
             symbol: "person.2.fill",
@@ -66,67 +67,11 @@ struct AccountsPage: View {
                 HeroStat(label: L10n.ccStatAccounts, value: "\(n)", tone: .pass),
                 HeroStat(label: L10n.ccStatLoggedIn, value: "\(logged)", tone: .pass),
                 HeroStat(label: L10n.ccStatNotLoggedIn, value: "\(n - logged)", tone: .checking),
-                HeroStat(label: L10n.ccStatFallback, value: cp.map(fallbackText) ?? "",
-                         tone: cp?.enabled == true ? .pass : .local, numeric: false, dimWhenZero: false),
+                HeroStat(label: L10n.ccStatViaCaibao, value: "\(viaCaibao)", tone: .pass),
             ]
         ) {
             Button { model.startAdd() } label: { Label(L10n.ccAdd, systemImage: "plus") }
                 .buttonStyle(PrimaryButtonStyle())
-        } extra: {
-            if model.proxyOverrides {
-                ToneNote(tone: .attention, text: L10n.ccFallbackManagedNote)
-            }
-        }
-    }
-
-    private func fallbackText(_ cp: ClaudeProxyState) -> String {
-        cp.enabled ? (cp.managed ? L10n.ccFallbackOnAll : L10n.ccFallbackOn) : L10n.ccFallbackOff
-    }
-
-    /// 第四道（caibao 兜底）的开关：拨动时先弹确认框，确认、输密码执行后才变；开关显示的永远是后台报告的现状。
-    /// v0.75：这里打开只开本机代理端口，哪个账号走它由下面每个账号的“经第四道联网”决定。
-    private func fallback(_ cp: ClaudeProxyState) -> some View {
-        CardSection(nil) {
-            CardRow(verticalPadding: 14) {
-                IconBadge(symbol: "lifepreserver", tone: cp.enabled ? .success : nil, size: 30)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 7) {
-                        Text(L10n.ccFallbackTitle).font(.system(size: 14, weight: .semibold))
-                        if cp.switchShown {
-                            StatusBadge(tone: cp.warn ? .attention : cp.enabled ? .pass : .local, text: fallbackText(cp))
-                        }
-                    }
-                    Text(L10n.ccFallbackSubtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if cp.switchShown {
-                    Toggle(L10n.ccFallbackTitle, isOn: Binding(get: { cp.enabled }, set: { on in Task { await model.setClaudeProxy(on) } }))
-                        .toggleStyle(.switch)
-                        .labelsHidden()
-                        .disabled(model.busy)
-                }
-            }
-            RowSeparator()
-            VStack(alignment: .leading, spacing: 8) {
-                Text(cp.switchShown ? cp.text : L10n.ccFallbackNoSwitch)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                if cp.switchShown {
-                    Text(cp.managed ? L10n.ccFallbackManagedNote : L10n.ccFallbackListenNote)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
         }
     }
 
@@ -147,7 +92,7 @@ struct AccountsPage: View {
                     HStack(spacing: 7) {
                         Text(a.name).font(.system(size: 14, weight: .semibold))
                         if a.isDefault { InfoPill(text: L10n.ccDefaultBadge) }
-                        if row.viaFallback { StatusBadge(tone: .pass, text: L10n.ccViaFallbackOn) }
+                        if row.viaCaibao { StatusBadge(tone: .pass, text: L10n.ccViaCaibaoOn) }
                     }
                     Text(a.isDefault ? L10n.ccDefaultNote : (a.note ?? ""))
                         .font(.caption)
@@ -200,20 +145,23 @@ struct AccountsPage: View {
                             .font(.caption)
                     }
                 }
-                field(L10n.ccViaFallback) {
+                field(L10n.ccViaCaibao) {
                     HStack(spacing: 8) {
-                        Toggle(L10n.ccViaFallback, isOn: Binding(get: { row.viaFallback }, set: { model.setViaFallback(row, $0) }))
+                        Toggle(L10n.ccViaCaibao, isOn: Binding(get: { row.viaCaibao }, set: { model.setViaCaibao(row, $0) }))
                             .toggleStyle(.switch)
                             .controlSize(.small)
                             .labelsHidden()
-                        Text(L10n.ccViaFallbackHelp)
+                            .disabled(!row.viaCaibao && !row.legacyFallback && !model.caibao.installed)
+                        Text(model.caibao.installed || row.viaCaibao ? L10n.ccViaCaibaoHelp : L10n.ccViaCaibaoNeedsInstall)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                if row.viaFallback, let cp = model.claudeProxy, !cp.enabled {
-                    ToneNote(tone: .attention, text: L10n.ccViaFallbackNeedsSwitch)
+                if row.legacyFallback {
+                    ToneNote(tone: .attention, text: L10n.ccLegacyFallback)
+                } else if row.viaCaibao && !model.caibao.agentUp {
+                    ToneNote(tone: .attention, text: L10n.ccViaCaibaoAgentDown)
                 }
                 if row.email == nil {
                     ToneNote(tone: .attention, text: L10n.ccLoginHint)
@@ -380,5 +328,86 @@ private struct CommandSheet: View {
         .padding(22)
         .frame(width: 480)
         .background(Palette.window)
+    }
+}
+
+/// caibao 线路（v0.77）：装没装、Agent 在不在，安装或重装入口。账号页和安装引导共用。
+struct CaibaoSection: View {
+    @ObservedObject var model: CCAccountsModel
+    var title: String = L10n.cbTitle
+    var subtitle: String = L10n.cbSubtitle
+
+    var body: some View {
+        let st = model.caibao
+        CardSection(nil) {
+            CardRow(verticalPadding: 14) {
+                IconBadge(symbol: "point.3.connected.trianglepath.dotted", tone: st.agentUp ? .success : nil, size: 30)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 7) {
+                        Text(title).font(.system(size: 14, weight: .semibold))
+                        StatusBadge(tone: !st.installed ? .local : st.agentUp ? .pass : .attention,
+                                    text: !st.installed ? L10n.cbNotInstalled : st.agentUp ? L10n.cbAgentUp : L10n.cbAgentDown)
+                    }
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Button(L10n.cbRefresh) { model.refreshCaibao() }
+                    .buttonStyle(SecondaryButtonStyle(compact: true))
+                if st.installed {
+                    Button(L10n.cbReinstall) { model.startCaibaoInstall() }
+                        .buttonStyle(SecondaryButtonStyle(compact: true))
+                } else {
+                    Button(L10n.cbInstall) { model.startCaibaoInstall() }
+                        .buttonStyle(PrimaryButtonStyle(compact: true))
+                }
+            }
+            if st.installed && !st.agentUp {
+                RowSeparator()
+                CardRow { ToneNote(tone: .attention, text: L10n.cbAgentDownHint) }
+            }
+        }
+    }
+}
+
+/// 安装 caibao 的表单：四样连接信息，提交后在终端里运行 caibao 自己的安装脚本。
+struct CaibaoInstallSheet: View {
+    @ObservedObject var model: CCAccountsModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SheetHeader(title: L10n.cbFormTitle, symbol: "point.3.connected.trianglepath.dotted")
+            Text(L10n.cbFormIntro).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            row(L10n.cbFieldBase) { StyledTextField(placeholder: L10n.cbFieldBasePlaceholder, text: $model.caibaoForm.base, monospaced: true) }
+            row(L10n.cbFieldRelay) { StyledTextField(placeholder: L10n.cbFieldRelayPlaceholder, text: $model.caibaoForm.relay, monospaced: true) }
+            row(L10n.cbFieldToken) { StyledTextField(placeholder: "", text: $model.caibaoForm.token, secure: true, monospaced: true) }
+            row(L10n.cbFieldFingerprint) { StyledTextField(placeholder: "", text: $model.caibaoForm.fingerprint, monospaced: true) }
+            Text(L10n.cbFormNotes).font(.caption).foregroundStyle(.secondary).lineSpacing(1.5).fixedSize(horizontal: false, vertical: true)
+            ToneNote(tone: .attention, text: L10n.cbTZNote, symbol: "clock")
+            if let e = model.caibaoFormError {
+                ErrorBlock(text: ErrorText(raw: e))
+            }
+            SheetFooter {
+                Spacer()
+                Button(L10n.ccCancel) { model.caibaoInstalling = false }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .keyboardShortcut(.cancelAction)
+                Button(L10n.cbStartInstall) { Task { await model.submitCaibaoInstall() } }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(22)
+        .frame(width: 560)
+        .background(Palette.window)
+    }
+
+    private func row<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.system(size: 12, weight: .semibold))
+            content()
+        }
     }
 }

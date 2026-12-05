@@ -12,7 +12,7 @@ struct ClaudeAbroadApp: App {
     @MainActor private static let flow = ConfirmFlow(client: client)
     @MainActor private static let notifier = SystemServices.makeNotifier()
     /// B0：各页面共用一个“经系统密码框执行”的确认框；全应用唯一的提权实现在这里构造一次。
-    @MainActor private static let privileged = PrivilegedSession(client: client, runner: PrivilegedRunner())
+    @MainActor private static let privileged = PrivilegedSession(client: client, runner: PrivilegedRunner(), closesOnSuccess: true)
     private static let auth = PrivilegedAuthorizer()
     /// 阶段 B（v0.71c）：应用包里的安装文件（版本号来自 Info.plist，目录是应用包内的固定位置）。
     private static let payload = PayloadInfo.from(info: Bundle.main.infoDictionary ?? [:], resourcePath: Bundle.main.resourcePath)
@@ -23,7 +23,7 @@ struct ClaudeAbroadApp: App {
     @StateObject private var apps = AppsModel(client: ClaudeAbroadApp.client, authorizer: ClaudeAbroadApp.auth, flow: ClaudeAbroadApp.flow, privileged: ClaudeAbroadApp.privileged)
     @StateObject private var env = EnvModel(client: ClaudeAbroadApp.client, authorizer: ClaudeAbroadApp.auth, flow: ClaudeAbroadApp.flow, privileged: ClaudeAbroadApp.privileged)
     @StateObject private var region = RegionModel(client: ClaudeAbroadApp.client, authorizer: ClaudeAbroadApp.auth, flow: ClaudeAbroadApp.flow, privileged: ClaudeAbroadApp.privileged)
-    @StateObject private var accounts = CCAccountsModel(client: ClaudeAbroadApp.client, privileged: ClaudeAbroadApp.privileged, openTerminal: TerminalLauncher.open)
+    @StateObject private var accounts = CCAccountsModel(client: ClaudeAbroadApp.client, privileged: ClaudeAbroadApp.privileged, openTerminal: TerminalLauncher.open, caibaoProbe: { Caibao.status() })
     @StateObject private var engines = EnginesModel(client: ClaudeAbroadApp.client, authorizer: ClaudeAbroadApp.auth, flow: ClaudeAbroadApp.flow, privileged: ClaudeAbroadApp.privileged)
     @StateObject private var service = ServiceInstallModel(client: ClaudeAbroadApp.client, payload: ClaudeAbroadApp.payload, privileged: ClaudeAbroadApp.privileged)
     @StateObject private var settings = SettingsModel(client: ClaudeAbroadApp.client, preference: ClaudeAbroadApp.notifier.preference, authorizer: ClaudeAbroadApp.auth, privileged: ClaudeAbroadApp.privileged)
@@ -102,24 +102,16 @@ struct MainWindow: View {
             }
             .safeAreaInset(edge: .top) {
                 if let note = flow.completedNote {
-                    HStack(spacing: 10) {
-                        IconBadge(symbol: "checkmark.circle.fill", tone: .success, size: 26)
-                        Text(note).font(.callout)
-                        Spacer()
-                        Button(L10n.close) { flow.dismissCompletedNote() }
-                            .buttonStyle(SecondaryButtonStyle(compact: true))
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .background(Palette.box.overlay(Palette.toneSoft(.success)))
-                    .overlay(alignment: .bottom) { Rectangle().fill(Palette.toneLine(.success)).frame(height: 1) }
+                    CompletedBar(text: note) { flow.dismissCompletedNote() }
+                } else if privileged.request == nil, let note = privileged.completedNote {
+                    CompletedBar(text: note) { privileged.dismissCompletedNote() } // 提权操作成功后自动关了结果框
                 }
             }
     }
 
     @ViewBuilder private var content: some View {
         if setup.shouldShow && setup.step != .done {
-            SetupView(setup: setup, main: main, status: status, service: service)
+            SetupView(setup: setup, main: main, status: status, service: service, accounts: accounts)
         } else {
             NavigationSplitView {
                 sidebar
@@ -220,5 +212,25 @@ struct MainWindow: View {
                 StatusBadge(tone: status.phase.tone, text: status.phase.title, large: true)
             }
         }
+    }
+}
+
+/// 窗口顶上的“已完成”提示条（确认流程和提权操作成功后共用）。
+struct CompletedBar: View {
+    let text: String
+    let onClose: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            IconBadge(symbol: "checkmark.circle.fill", tone: .success, size: 26)
+            Text(text).font(.callout)
+            Spacer()
+            Button(L10n.close, action: onClose)
+                .buttonStyle(SecondaryButtonStyle(compact: true))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(Palette.box.overlay(Palette.toneSoft(.success)))
+        .overlay(alignment: .bottom) { Rectangle().fill(Palette.toneLine(.success)).frame(height: 1) }
     }
 }

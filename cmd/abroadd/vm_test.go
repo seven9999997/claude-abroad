@@ -101,27 +101,24 @@ func TestResolverLockWiring(t *testing.T) {
 	}
 }
 
-// M6-3b：真实模式的托管设置指向 Claude Code 的托管设置目录、记录在状态目录；本机代理端口在回环上的固定端口。只组装，不写文件。
+// 以前的版本写过的托管设置分片（清理用）：指向 Claude Code 的托管设置目录、记录在状态目录。只组装，不写文件。
 func TestClaudeSettingsWiring(t *testing.T) {
 	s := claudeSettings(realFlags{stateDir: "/st"})
 	if s.Dir != "/Library/Application Support/ClaudeCode/managed-settings.d" || s.RecordDir != "/st" {
 		t.Fatalf("%+v", s)
 	}
-	if RealClaudeProxyAddr != "127.0.0.1:47821" {
-		t.Fatal(RealClaudeProxyAddr)
-	}
 }
 
-// M6-4b-1 返工（必须改 1）：启动管控只有带 --launch-control 才接——不带时解析锁、托管设置、第三层、首次准备、本机代理端口
+// M6-4b-1 返工（必须改 1）：启动管控只有带 --launch-control 才接——不带时解析锁、托管设置的清理、第三层、首次准备
 // 全都没有（真实模式和 M6 之前相同，M2–M5 的真机脚本就是这样运行的）；带上是原来的行为。
 func TestLaunchControlParts(t *testing.T) {
 	g := &claudeproc.LaunchGuard{}
 	off := launchControlParts(realFlags{stateDir: "/st"}, g)
-	if off.lock != nil || off.settings != nil || off.guard != nil || off.firstRun || off.proxyAddr != "" {
+	if off.lock != nil || off.settings != nil || off.guard != nil || off.firstRun {
 		t.Fatalf("不带 --launch-control 时不应有任何管控：%+v", off)
 	}
 	on := launchControlParts(realFlags{stateDir: "/st", launchControl: true}, g)
-	if on.lock == nil || on.lock.Dir != RealResolverDir || on.settings == nil || on.guard != g || !on.firstRun || on.proxyAddr != RealClaudeProxyAddr {
+	if on.lock == nil || on.lock.Dir != RealResolverDir || on.settings == nil || on.guard != g || !on.firstRun {
 		t.Fatalf("带上时应接上全部：%+v", on)
 	}
 }

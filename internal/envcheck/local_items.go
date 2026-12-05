@@ -245,17 +245,19 @@ type ProcEnv struct {
 // ProcEnvs 列出正在运行的 Claude 根进程的环境（daemon：claudeproc 扫描 + procinfo 读环境）。
 type ProcEnvs func(ctx context.Context) ([]ProcEnv, error)
 
-// ClaudeProcEnv 是 12 Claude 进程环境（硬性，只看本机状态）：只报有没有代理变量和变量名，不读出值。
+// ClaudeProcEnv 是 12 Claude 进程环境（警告，只看本机状态）：只报有没有代理变量和变量名，不读出值。
+// v0.76d（2026-12-03 用户决定）：账号自己配的代理是账号自己的事，Claude 出国只提供出国的网卡、不改 Claude 的配置；
+// 带代理变量的 Claude 经那个代理联网（Anthropic 看到的是那个代理的出口），只提示，不关闸门。
 func ClaudeProcEnv(list ProcEnvs) Item {
-	return Item{ID: "12", Name: "Claude 进程环境", Level: Hard, Run: func(ctx context.Context) Outcome {
+	return Item{ID: "12", Name: "Claude 进程环境", Level: Warn, Run: func(ctx context.Context) Outcome {
 		ps, err := list(ctx)
 		if err != nil {
 			return unk("无法判断：读不出 Claude 进程的环境")
 		}
 		for _, p := range ps {
 			if len(p.Env.ProxyVars) > 0 {
-				return fail(p.App+" 的环境变量里有代理设置（"+strings.Join(p.Env.ProxyVars, "、")+"）",
-					"退出 Claude，在终端或 shell 配置里去掉这些变量后重新打开（Claude 出国已经接管了网络，不需要它们）。")
+				return fail(p.App+" 配了代理（"+strings.Join(p.Env.ProxyVars, "、")+"）：它先连这个代理，Anthropic 看到的是那个代理的出口，不一定是主代理的出口",
+					"这是这个 Claude 自己的配置，Claude 出国不改它，也不因此关闸门。想让它直接经主代理出去，去掉这些变量后重新打开。")
 			}
 		}
 		if len(ps) == 0 {

@@ -1,7 +1,6 @@
 package srccheck
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +12,7 @@ import (
 	"claude-abroad/internal/sysnet"
 )
 
-// 应急恢复文档（docs/emergency.md，M6-5a）和代码里的名字保持一致：锚点、DNS 键、锁的域名、托管设置的文件和端口；
+// 应急恢复文档（docs/emergency.md，M6-5a）和代码里的名字保持一致：锚点、DNS 键、锁的域名、以前写过的托管设置文件；
 // 第一步是“先退出 Claude”。代码改了名字而文档没跟着改时这里失败。
 func TestEmergencyDocInSync(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "docs", "emergency.md"))
@@ -25,7 +24,6 @@ func TestEmergencyDocInSync(t *testing.T) {
 		pf.DefaultAnchor,
 		sysnet.DNSKey,
 		claudecfg.FileName,
-		fmt.Sprintf("127.0.0.1:%d", claudecfg.DefaultPort),
 		"managed-settings.d",
 	}
 	for _, d := range resolverlock.Domains() {

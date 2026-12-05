@@ -54,6 +54,12 @@ Supports Clash/Mihomo subscriptions, local YAML, manual HTTP/SOCKS5 nodes, and c
 **🔀 Split routing per app**
 OpenVPN, WireGuard and other subscriptions can be installed in the VM and used only by the apps you choose: Chrome through a US WireGuard, the terminal through a Japan node. Every VPN gets its own network namespace. Installing none is perfectly fine.
 
+**👥 Multiple Claude Code accounts**
+Each account gets its own data directory (`CLAUDE_CONFIG_DIR`), so logins, settings and history stay separate and can run side by side. Create one and open it in Terminal from the app, or use `abroad cc-account` on the command line.
+
+**🛰️ caibao route (optional)**
+If you run your own caibao relay on a VPS, the installer can set up its client too. Then turn on "Connect via caibao" for an account: that account always goes out through your VPS, whether or not Claude Abroad is enabled. Only that account's `settings.json` is changed; nothing else in your Claude setup is touched.
+
 **🕐 Time zone and language follow the exit**
 Once the exit check passes, the Mac's time zone and language switch to the exit's location, and are restored when you come back. The region is locked, too: node IP drift won't quietly change your time zone.
 
@@ -64,10 +70,10 @@ Checks from a local app's point of view: exit IP, time zone, language, IPv6, DNS
 pf firewall as the backstop: whether the service stops, crashes, is disabled, or the main proxy check fails, the Mac stays offline. Only clicking "Come home" yourself restores the local network.
 
 **🧹 Clean up before coming home**
-After you click "Come home", every Claude process — the desktop app, Claude Code and so on — is force-quit, and the local network comes back only once they have all exited, so none of them can reconnect from your home IP. While at home, Claude can't start either, guarding against autostart at boot or an accidental launch.
+"Return home" restores the Mac's own network. For a tighter setup, turn on Strict control (off by default, asks you to confirm twice): before returning home every Claude process — the desktop app, Claude Code and the rest — is ended and the network comes back only once they have all exited; whenever the Mac is not enabled, Claude is ended as soon as it starts; and after returning home, connections from the Mac to Anthropic's address ranges are blocked.
 
 **🔐 Sensitive actions need you in person**
-Coming home, uninstalling, changing the main proxy, putting an app back on the local network — all require Touch ID or your login password. Scripts and other programs can't press the button for you.
+Returning home, uninstalling, changing the main proxy, putting an app back on the local network and other sensitive actions all need your admin password in the system password dialog. Scripts and other programs can't press the button for you.
 
 **🖨️ LAN keeps working**
 Printers, NAS and the router admin page are allowed by default; turn it off if you don't want it.
@@ -79,8 +85,8 @@ Printers, NAS and the router admin page are allowed by default; turn it off if y
 
 | Platform | Progress |
 |---|---|
-| **macOS 14+ (Apple Silicon)** | VM, data plane, pf firewall rules, main proxy, exit checks and split exits (WireGuard, OpenVPN, Clash nodes) are done and pass unit tests and end-to-end tests in the VM. Still to do: full verification on a real machine, the native app UI, install and uninstall. |
-| **Windows 10/11 x64** | Started. All code builds for Windows; the system layer currently always fails with an error and never lets traffic through. Kill-switch rules based on the Windows Filtering Platform (WFP) are in progress. |
+| **macOS 14+ (Apple Silicon)** | Core is done: VM, data plane, pf firewall rules, main proxy, exit checks, split exits, the 17-point environment check, the native app (including installing, upgrading and uninstalling the background service from the app), multiple accounts and the caibao route, covered by unit tests and end-to-end tests in the VM. Now testing the enable flow on a real Mac. |
+| **Windows 10/11 x64** | Started; all code builds for Windows. On hold until the macOS version is finished. |
 
 Want it as soon as it ships? Hit ⭐ Star to follow releases.
 

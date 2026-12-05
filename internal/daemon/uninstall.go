@@ -20,7 +20,7 @@ import (
 // 一键卸载（设计 10.3，M6-5a）：两步确认之后按固定顺序执行，每一步都可以重入、失败即停（停下后重试从头再走，
 // 已完成的步骤再走一遍是空操作）：
 //  1. 强制结束 Claude 并恢复本机网络（就是回国：先结束 Claude、复查，失败中止；网络、IPv6、地区、pf 恢复原样）；
-//  2. 解除 Claude 启动管控：删除解析锁（只删自己写的）、删除 Claude Code 的托管设置（只删自己写的）、停掉第三层，
+//  2. 解除 Claude 启动管控：删除解析锁（只删自己写的）、删除以前版本写过的 Claude Code 托管设置（只删自己写的）、停掉第三层，
 //     在状态目录写“已卸载”的标记（之后启动管控一律允许）；
 //  3. 注销后台服务、删除专用用户和目录：由安装器完成（M6-8 接上 Uninstaller；没接时如实报告“需要安装器完成”）。
 
@@ -101,7 +101,7 @@ func (d *Daemon) runUninstall(ctx context.Context) (UninstallResult, error) {
 			notes = append(notes, "解析锁里有别人写的或被改过的文件没有删："+strings.Join(rr.Left, "、"))
 		}
 	}
-	if cs := d.opts.Sys.ClaudeSettings; cs != nil { // 不管第四道开没开，都按记录检查并删掉我们写的分片（v0.68）
+	if cs := d.opts.Sys.ClaudeSettings; cs != nil { // 以前的版本写过的托管设置分片：按记录检查，只删我们自己写的（2026-12-03 起不再写）
 		left, err := cs.Remove()
 		if err != nil {
 			add("解除 Claude 启动管控", false, "")
@@ -121,8 +121,7 @@ func (d *Daemon) runUninstall(ctx context.Context) (UninstallResult, error) {
 		add("解除 Claude 启动管控", false, "")
 		return res, err
 	}
-	d.stopLaunchGuard()      // 第三层不再结束任何进程
-	d.uninstallClaudeProxy() // 本机代理端口也不再需要（M6-5a 补审建议改）；第四道的开关记为关（v0.68）
+	d.stopLaunchGuard() // 第三层不再结束任何进程
 	d.events.Add("uninstall", "launch_control_removed", "")
 	add("解除 Claude 启动管控", true, strings.Join(notes, "；"))
 	// 3. 安装器那一侧
@@ -217,21 +216,6 @@ func (d *Daemon) handleUninstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
-}
-
-// uninstallClaudeProxy 是卸载里第四道的收尾：停止监听，开关记为关（之后重启 abroadd 也不再监听）。分片已在前面按记录删过。
-func (d *Daemon) uninstallClaudeProxy() {
-	if !d.cpAvailable() {
-		return
-	}
-	d.cpSwitchMu.Lock()
-	defer d.cpSwitchMu.Unlock()
-	d.stopCP()
-	d.cpOn.Store(false)
-	d.cpManaged.Store(false)
-	if err := d.saveClaudeSwitch(false); err != nil {
-		d.events.Add("claude_proxy", "switch_off_failed", "记下开关："+err.Error()) // 已卸载时启动也不监听，不影响结果
-	}
 }
 
 // UninstallPreviewRecheckNote 是只读卸载预览里固定的一句（v0.71c：应用确认后以 root 运行已安装的 uninstall.sh，

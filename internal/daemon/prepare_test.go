@@ -70,7 +70,7 @@ func TestPrepareFirstRun(t *testing.T) {
 	if st.ResolverLock == nil || !st.ResolverLock.Effective {
 		t.Fatalf("解析锁应生效：%+v", st.ResolverLock)
 	}
-	// v0.68：托管设置不再由首次准备写（第四道是开关、默认关）
+	// 托管设置不由首次准备写（2026-12-03 起 abroadd 不改 Claude 的任何配置）
 	if _, err := os.Stat(e.cs.Dir); !os.IsNotExist(err) {
 		t.Fatal("首次准备不应写托管设置")
 	}
@@ -184,7 +184,7 @@ func TestPrepareResolverConflictBlocksUntilFixed(t *testing.T) {
 	post(t, d, "/v1/enable", 200)
 }
 
-// v0.68：托管设置的冲突（别的分片定义了代理变量）不再影响首次准备——第四道默认关，首次准备不写托管设置，也不因它不算完成。
+// v0.68：托管设置的冲突（别的分片定义了代理变量）不再影响首次准备——首次准备不写托管设置，也不因它不算完成。
 func TestPrepareIgnoresClaudeSettingsConflict(t *testing.T) {
 	e := newPrepEnv(t)
 	_ = os.MkdirAll(e.cs.Dir, 0o755)

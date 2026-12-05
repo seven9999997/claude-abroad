@@ -671,7 +671,6 @@ public final class SettingsModel: PageModel {
     /// Claude 域名解析锁（第一层，M6-3）的状态；后台没接时为 nil。
     @Published public private(set) var resolverLock: ResolverlockStatus?
     /// 第四层（Claude Code 的托管设置和本机代理端口，M6-3b）的状态；后台没接时为 nil。
-    @Published public private(set) var claudeCode: DaemonClaudeProxyStatus?
     /// 启动管控（M6-4b）；后台没给时为 nil。
     @Published public private(set) var launchGuard: DaemonLaunchGuardView?
     /// 程序完整性（M6-7）；后台没接时为 nil。
@@ -715,7 +714,7 @@ public final class SettingsModel: PageModel {
     override public func load() async {
         let o = await client.status()
         state = LoadState.from(o)
-        if case .ok(let st) = o { security = st.security; resolverLock = st.resolverLock; claudeCode = st.claudeCode; integrity = st.integrity; prepare = st.prepare; returnBlock = st.returnBlock; strictControl = st.strictControl; allowLAN = st.allowLan; launchControlOn = st.launchControl ?? (st.resolverLock != nil || st.claudeCode != nil) }
+        if case .ok(let st) = o { security = st.security; resolverLock = st.resolverLock; integrity = st.integrity; prepare = st.prepare; returnBlock = st.returnBlock; strictControl = st.strictControl; allowLAN = st.allowLan; launchControlOn = st.launchControl ?? (st.resolverLock != nil) }
         switch await client.restorePreview() {
         case .ok(let pv):
             processes = pv.processes ?? []
@@ -796,21 +795,6 @@ public final class SettingsModel: PageModel {
         }
         if let c = l.conflicts, !c.isEmpty { parts.append(L10n.resolverLockConflicts(c)) }
         return parts.joined(separator: "\n")
-    }
-    /// 第四层的状态（文字、警告色、开关在不在）：和主窗口账号页共用 ClaudeProxyState。
-    public var claudeProxyState: ClaudeProxyState { ClaudeProxyState(launchControlOn: launchControlOn, claudeCode: claudeCode) }
-    public var claudeCodeText: String { claudeProxyState.text }
-    public var claudeCodeWarn: Bool { claudeProxyState.warn }
-    public var claudeCodeSwitchShown: Bool { claudeProxyState.switchShown }
-    /// 打开第四道的后果（来自文字表）。
-    public var claudeCodeConsequenceText: String {
-        L10n.claudeCodeConsequenceTitle + "\n" + L10n.claudeCodeListenConsequences.map { "· " + $0 }.joined(separator: "\n")
-            + (claudeProxyState.testMode ? "" : "\n" + L10n.claudeCodeAllTitle + "\n" + L10n.claudeCodeConsequences.map { "· " + $0 }.joined(separator: "\n"))
-    }
-    /// 打开、关闭各自对应的终端命令（应用里不直接切换：两个方向都要本人授权）。
-    public var claudeCodeCommands: [(label: String, command: String)] {
-        [(L10n.claudeCodeOnLabel, L10n.claudeCodeOnCommand)] + (claudeProxyState.testMode ? [] : [(L10n.claudeCodeAllLabel, L10n.claudeCodeAllCommand)])
-            + [(L10n.claudeCodeOffLabel, L10n.claudeCodeOffCommand)]
     }
     /// Claude 访问过的域名：每个一行（域名和次数）；没有时一句“还没有记录”。
     public var claudeDomainLines: [String] {

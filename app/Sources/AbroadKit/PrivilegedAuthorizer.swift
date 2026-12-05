@@ -48,8 +48,6 @@ public struct PrivilegedRequest: Sendable {
     public var payload: String?
     /// 卸载：会删除的东西（只读卸载预览给的）。
     public var removes: [String] = []
-    /// 回国：第四道的现状、测试模式和打开会撞上的冲突（只读回国预览给的；没打开启动管控、卸载过时没有，v0.72）。
-    public var claudeProxy: DaemonRestoreClaudeProxy?
     public var isRestore: Bool { steps.contains { $0.isRestore } }
     /// 要两次确认（v0.76：打开严格管控）。
     public var needsSecondConfirm: Bool { steps.contains { $0 == .strictControl(on: true) } }
@@ -71,13 +69,9 @@ public final class PrivilegedSession: ObservableObject {
     @Published public private(set) var request: PrivilegedRequest?
     @Published public private(set) var phase: PrivilegedPhase = .none
     @Published public var killBrowsers = false
-    /// 回国确认框里“回国后开启 Claude Code 兜底（第四道）”（v0.72）：初值等于现状。
-    @Published public var claudeProxyOn = false
     /// 第二次确认（v0.76：打开严格管控）：点了“执行”之后先弹这一次，确认了才执行。
     @Published public var secondConfirmShown = false
     private var secondConfirmed = false
-    /// 执行后的警告（回国已完成、但第四道没有切换）：结果用警告样式显示。
-    @Published public private(set) var warning = false
 
     public let client: APIClient
     public let runner: PrivilegedRunning?
@@ -87,11 +81,33 @@ public final class PrivilegedSession: ObservableObject {
     private var terminalPrompt: TerminalPrompt?
     /// 测试用：执行次数（假 runner 也记）。
     public private(set) var executions = 0
+    /// 成功后自动关掉结果框，改在窗口顶上提示“已完成”（2026-12-03 用户要求）。失败、带警告时结果框照旧留着看输出。
+    /// 应用里打开；测试默认关，便于检查结果框里的内容。
+    public let closesOnSuccess: Bool
+    /// 自动关掉之后窗口顶上的提示（几秒后自动消失，也可以点关闭）。
+    @Published public private(set) var completedNote: String?
+    /// 提示多久后自动消失。
+    public var completedNoteSeconds: Double = 6
 
-    public init(client: APIClient, runner: PrivilegedRunning?, files: InputFiles = InputFiles()) {
+    public init(client: APIClient, runner: PrivilegedRunning?, files: InputFiles = InputFiles(), closesOnSuccess: Bool = false) {
         self.client = client
         self.runner = runner
         self.files = files
+        self.closesOnSuccess = closesOnSuccess
+    }
+
+    public func dismissCompletedNote() { completedNote = nil }
+
+    /// 成功（不带警告）时：记下提示、关掉结果框（和点“关闭”同一条路：删临时文件、刷新页面），提示到时自动消失。
+    private func closeIfSucceeded() async {
+        guard closesOnSuccess, case let .done(ok, message, _) = phase, ok else { return }
+        completedNote = message
+        await userClosed()
+        let secs = completedNoteSeconds
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(secs))
+            if self?.completedNote == message { self?.completedNote = nil }
+        }
     }
 
     public var isActive: Bool { request != nil }
@@ -108,9 +124,8 @@ public final class PrivilegedSession: ObservableObject {
         switch first {
         case .restore, .restoreWith:
             if case .ok(let pv) = await client.restorePreview() {
-                // 进程部分和回国第一步同一个结构（多出的 claude_proxy、note 解码时不要）
+                // 进程部分和回国第一步同一个结构（多出的 note 解码时不要）
                 r.preview = (try? JSONEncoder().encode(pv)).flatMap { try? JSONDecoder().decode(ClaudeprocPreview.self, from: $0) }
-                r.claudeProxy = pv.claudeProxy
             }
             r.note = L10n.privRecheck
         case .enable:
@@ -128,8 +143,6 @@ public final class PrivilegedSession: ObservableObject {
         killBrowsers = false
         secondConfirmShown = false
         secondConfirmed = false
-        claudeProxyOn = r.claudeProxy?.current ?? false
-        warning = false
         self.onDone = onDone
         self.onTerminal = onTerminal
         terminalPrompt = terminal
@@ -154,28 +167,9 @@ public final class PrivilegedSession: ObservableObject {
         return m
     }
 
-    /// 回国时第四道的请求值：没有这一块、或勾选等于现状时 nil（保持，命令里不带 --claude-proxy）；否则是勾选的值。
-    public var claudeProxyRequest: Bool? {
-        guard let cp = request?.claudeProxy, claudeProxyOn != cp.current else { return nil }
-        return claudeProxyOn
-    }
-
-    /// 勾选成打开、现在关、只读预览带回冲突：“执行”不可点（取消勾选恢复）。
-    public var claudeProxyConflicts: [String] {
-        guard let cp = request?.claudeProxy, claudeProxyOn, !cp.current else { return [] }
-        return (cp.conflicts ?? []).map { L10n.conflictItem(file: $0.file, variable: $0.var) }
-    }
-    public var claudeProxyBlocked: Bool { !claudeProxyConflicts.isEmpty }
-
-    /// 确认框里第四道那一块的文字（按勾选）。
-    public var claudeProxyLines: [String] {
-        guard let cp = request?.claudeProxy else { return [] }
-        return L10n.claudeProxyLines(current: cp.current, target: claudeProxyOn, testMode: cp.testMode)
-    }
-
     /// 带上确认框里的选项之后真正要执行的操作（回国换成 .restoreWith；参数只从 arguments 来）。
     func resolved(_ op: SensitiveOperation) -> SensitiveOperation {
-        op.isRestore ? .restoreWith(killBrowsers: killBrowsers, claudeProxy: claudeProxyRequest) : op
+        op.isRestore ? .restoreWith(killBrowsers: killBrowsers) : op
     }
 
     /// 阶段 B（v0.71c）：弹出安装、升级、卸载后台服务的确认框（不执行）。卸载先读只读的卸载预览。
@@ -198,8 +192,6 @@ public final class PrivilegedSession: ObservableObject {
             }
         }
         killBrowsers = false
-        claudeProxyOn = false
-        warning = false
         self.onDone = onDone
         self.onTerminal = onTerminal
         terminalPrompt = terminal
@@ -251,7 +243,7 @@ public final class PrivilegedSession: ObservableObject {
 
     /// 用户点了“执行”：这一刻算输入文件的摘要、拼命令、交给执行层。只能从确认框的按钮调用（源码检查守着）。
     public func userTappedExecute() async {
-        guard let r = request, phase == .confirming, !claudeProxyBlocked else { return }
+        guard let r = request, phase == .confirming else { return }
         if r.needsSecondConfirm && !secondConfirmed { // v0.76：打开严格管控要再确认一次
             secondConfirmShown = true
             return
@@ -261,7 +253,7 @@ public final class PrivilegedSession: ObservableObject {
 
     /// 确认过（一次或两次）之后的执行：只由 userTappedExecute 和 userConfirmedSecond（第二次确认框的按钮）调用。
     private func executeConfirmed() async {
-        guard let r = request, phase == .confirming, !claudeProxyBlocked else { return }
+        guard let r = request, phase == .confirming else { return }
         guard let runner else { userTappedTerminal(); return }
         if let a = r.service {
             let act: ServiceAction
@@ -273,6 +265,7 @@ public final class PrivilegedSession: ObservableObject {
             phase = .running
             executions += 1
             finish(await runner.run(command: cmd, prompt: L10n.servicePrompt(act)), service: act)
+            await closeIfSucceeded()
             return
         }
         var digests: [String: String] = [:]
@@ -294,6 +287,7 @@ public final class PrivilegedSession: ObservableObject {
         phase = .running
         executions += 1
         finish(await runner.run(command: cmd, prompt: L10n.privPrompt(r.title)), service: nil)
+        await closeIfSucceeded()
     }
 
     /// 结果按退出码显示文字表里的说明，命令行（或安装脚本）的输出原样附在下面；不按输出文字分支。
@@ -306,11 +300,7 @@ public final class PrivilegedSession: ObservableObject {
         case .finished(let out):
             if let o = PrivilegedCommand.parseOutput(out) {
                 let code = o.exit
-                var msg = service.map { L10n.serviceExit(code, $0) } ?? L10n.privExit(code)
-                if service == nil, request?.isRestore == true, let m = restoreMessage(code: code, body: o.stdout) {
-                    msg = m.message
-                    warning = m.warning
-                }
+                let msg = service.map { L10n.serviceExit(code, $0) } ?? L10n.privExit(code)
                 phase = .done(ok: code == 0, message: msg, output: Self.outputText(o, total: request?.steps.count ?? 0))
             } else {
                 phase = .done(ok: false, message: L10n.privUnavailable, output: out)
@@ -335,27 +325,8 @@ public final class PrivilegedSession: ObservableObject {
         return parts.joined(separator: "\n")
     }
 
-    /// 回国的结果里第四道的部分（v0.72）：命令行 --json 的输出里有 claude_proxy_change（成功）或带 conflicts 的错误应答。
-    func restoreMessage(code: Int, body: String) -> (message: String, warning: Bool)? {
-        struct Out: Decodable {
-            var claudeProxyChange: DaemonClaudeProxyChange?
-            var conflicts: [ClaudecfgConflict]?
-            enum CodingKeys: String, CodingKey { case claudeProxyChange = "claude_proxy_change", conflicts }
-        }
-        // 输出里可能先有别的行：取最后一个以 { 开头的段落解析
-        guard let start = body.range(of: "{", options: []), let o = try? JSONDecoder().decode(Out.self, from: Data(body[start.lowerBound...].utf8)) else { return nil }
-        if code == 0, let c = o.claudeProxyChange {
-            if c.ok { return (c.target ? L10n.restoreClaudeProxyChangeOn : L10n.restoreClaudeProxyChangeOff, false) }
-            return (L10n.restoreClaudeProxyChangeFailed(c.notes ?? []), true)
-        }
-        if code != 0, let cs = o.conflicts, !cs.isEmpty {
-            return (L10n.restoreClaudeProxyConflicts(cs.map { L10n.conflictItem(file: $0.file, variable: $0.var) }), false)
-        }
-        return nil
-    }
-
     /// 改在终端执行：交给原来的终端退路（临时文件由终端退路的关闭来删）。回国按确认框里当前的选项重新生成命令
-    /// （和提权命令同一份 arguments：只在和现状不同时带 --claude-proxy，v0.72）。
+    /// （和提权命令同一份 arguments）。
     public func userTappedTerminal() {
         guard let r = request, phase != .running, var t = terminalPrompt else { return }
         if r.isRestore, r.steps.count == 1 {

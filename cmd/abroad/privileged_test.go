@@ -77,17 +77,12 @@ func TestPrivilegedWhitelistMatchesRoutes(t *testing.T) {
 			t.Errorf("“不提供”表里的 %q 不是敏感级别（%s）：普通级别的命令应用直接调接口，不用列", words, l)
 		}
 	}
-	// v0.72：第三列“允许的参数”每一项都出现在命令行帮助里这个子命令的用法行里；回国有 --kill-browsers 和 --claude-proxy
+	// v0.72：第三列“允许的参数”每一项都出现在命令行帮助里这个子命令的用法行里；回国只有 --kill-browsers
 	if errs := whitelistFlagErrors(string(b), usage); len(errs) > 0 {
 		t.Error(strings.Join(errs, "\n"))
 	}
-	if !strings.Contains(string(b), "restore\trestore\t--kill-browsers --claude-proxy=on|off\n") {
-		t.Error("白名单里 restore 一行应允许 --kill-browsers 和 --claude-proxy=on|off")
-	}
-	for _, w := range []string{"claude-proxy on", "claude-proxy off"} {
-		if !white[w] {
-			t.Errorf("第四道的开关 %q 应在白名单里（顾问 2026-11-27 裁定）", w)
-		}
+	if !strings.Contains(string(b), "restore\trestore\t--kill-browsers\n") {
+		t.Error("白名单里 restore 一行应只允许 --kill-browsers")
 	}
 }
 
@@ -134,14 +129,15 @@ func whitelistFlagErrors(white, help string) []string {
 func TestPrivilegedWhitelistFlagCounterexamples(t *testing.T) {
 	for _, bad := range []string{
 		"restore\trestore\t--kill-browsers --force-everything\n",
-		"restore\trestore\t--claude-proxy=yes|no\n",
+		"restore\trestore\t--nosuch=on|off\n",
+		"main use\tmain-select\t--via=a|b\n",
 		"nosuch cmd\trestore\t--x\n",
 	} {
 		if errs := whitelistFlagErrors(bad, usage); len(errs) == 0 {
 			t.Errorf("应报错：%q", bad)
 		}
 	}
-	if errs := whitelistFlagErrors("restore\trestore\t--kill-browsers --claude-proxy=on|off\n", usage); len(errs) != 0 {
+	if errs := whitelistFlagErrors("restore\trestore\t--kill-browsers\n", usage); len(errs) != 0 {
 		t.Errorf("正例不应报错：%v", errs)
 	}
 }

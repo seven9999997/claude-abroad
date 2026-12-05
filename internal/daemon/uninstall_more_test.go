@@ -117,7 +117,7 @@ func TestUninstallBusyWhileRunning(t *testing.T) {
 	e.cs = &claudecfg.Settings{Dir: filepath.Join(base, "ClaudeCode", "managed-settings.d"), RecordDir: e.dir}
 	_ = os.MkdirAll(filepath.Dir(e.cs.Dir), 0o755)
 	_, _ = e.lock.Write()
-	_, _ = e.cs.Write()
+	writeOldClaudeSettings(t, e.cs)
 	u := &blockingUninstaller{entered: make(chan struct{}), release: make(chan struct{})}
 	o := e.opts()
 	o.Sys.ResolverLock, o.Sys.ClaudeSettings, o.Sys.Uninstaller = e.lock, e.cs, u
@@ -296,32 +296,6 @@ func TestUninstallWithoutLaunchControl(t *testing.T) {
 	}
 	if !e.sys.Net.Snapshot().Equal(e.init) {
 		t.Fatal("网络应恢复")
-	}
-}
-
-// 建议改：卸载完成后本机代理端口也停掉。
-func TestUninstallStopsClaudeProxy(t *testing.T) {
-	e := &uninstallEnv{env: newEnv(t), un: &fakeUninstaller{}}
-	base := filepath.Dir(e.dir)
-	_ = os.MkdirAll(e.dir, 0o700)
-	e.lock = &resolverlock.Lock{Dir: filepath.Join(base, "resolver"), RecordDir: e.dir}
-	e.cs = &claudecfg.Settings{Dir: filepath.Join(base, "ClaudeCode", "managed-settings.d"), RecordDir: e.dir}
-	_ = os.MkdirAll(filepath.Dir(e.cs.Dir), 0o755)
-	_, _ = e.lock.Write()
-	_, _ = e.cs.Write()
-	o := e.opts()
-	o.Sys.ResolverLock, o.Sys.ClaudeSettings, o.Sys.Uninstaller = e.lock, e.cs, e.un
-	o.ClaudeProxyAddr = "127.0.0.1:0"
-	presetClaudeProxyOn(t, o.StateDir) // 第四道打开着（v0.68：默认关）
-	e.d = e.start(o)
-	if st := status(t, e.d); st.ClaudeCode == nil || !st.ClaudeCode.Listening {
-		t.Fatalf("卸载前端口应在听：%+v", st.ClaudeCode)
-	}
-	if code, raw := uninstallWith(t, e.d); code != 200 {
-		t.Fatalf("%d %s", code, raw)
-	}
-	if st := status(t, e.d); st.ClaudeCode.Listening {
-		t.Fatal("卸载后端口应停掉")
 	}
 }
 

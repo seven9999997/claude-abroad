@@ -44,7 +44,7 @@ const usage = `用法：abroad [--json] [--yes] [--socket <路径>] <子命令> 
   status [--watch]                 状态（--watch 持续显示事件，Ctrl+C 退出）
   check [--device]                 立即重新跑一轮环境检测
   up | down                        启用 | 停用
-  sudo abroad restore [--kill-browsers] [--claude-proxy on|off]   一键回国（两步确认；--claude-proxy 选回国后第四道开或关，不带就保持现状；后台服务不在时用 sudo abroad-rescue）
+  sudo abroad restore [--kill-browsers]  一键回国（两步确认；后台服务不在时用 sudo abroad-rescue）
   sudo abroad uninstall            卸载
   apps                             在联网的应用
   main show | nodes | check | exit 主代理：当前选择、全部节点、检查、出口的 IP 和地区
@@ -66,15 +66,12 @@ const usage = `用法：abroad [--json] [--yes] [--socket <路径>] <子命令> 
   rules nofake ls | add <域名>… | rm <域名>…     不分配假地址的名单（添加是放松，需要 sudo；Claude 的域名和置顶域名加不进）
   check history [clear]                          环境检测的历史（最新的在前，每条标出变了的项）；clear 清空
   lan show | on | off                            允许局域网（默认开；关掉后局域网里的打印机、NAS、投屏、共享都连不上；从关到开需要 sudo）
-  claude-proxy show                              第四道（Claude Code 的本机代理）：默认关
-  sudo abroad claude-proxy on [--all]            打开第四道：只开本机代理端口，哪个账号走它在应用的账号页选；--all 同时写托管设置、管这台 Mac 上所有 Claude Code（先显示后果并要求确认）
-  sudo abroad claude-proxy off                   关闭第四道（删掉写下的托管设置、停止监听）
   strict show                                    严格管控：默认关；打开后不在“已启用”时结束 Claude、锁 Claude 域名、回国后拦 Anthropic 地址段
   sudo abroad strict on                          打开严格管控（显示后果，要确认两次）
   sudo abroad strict off                         关闭严格管控（删解析锁、清回国拦截、不再结束 Claude）
   region show | set <时区> <语言> [--locale <地区格式>] | auto      地区（地区会变时需要 sudo 和确认）
   engine ls | install <名字> | rollback <名字>
-  launchguard                      启动管控：现在是否允许启动 Claude、四层是否生效
+  launchguard                      启动管控：现在是否允许启动 Claude、各层是否生效
   diagnostics [--include-domains]  诊断包（脱敏；--include-domains 才带 Claude 访问过的域名清单）
   domains | domains clear          Claude 访问过的、不在内置 Claude 域名之下的域名（只观察）| 清空
   cc-account ls                    Claude Code 账号（每个账号一个数据目录、各自的登录和 settings；不经后台服务）
@@ -107,7 +104,7 @@ type app struct {
 	ccDeps         *ccDeps       // 只给测试：cc-account 用的家目录、环境变量和执行命令
 }
 
-// readLine 从标准输入读一行（共用一个缓冲：回国时先问第四道、再要确认词，两行不能被第一次读取吞掉）。
+// readLine 从标准输入读一行（共用一个缓冲：同一次运行里连续读几行时不能被第一次读取吞掉）。
 func (a *app) readLine() string {
 	if a.lines == nil {
 		a.lines = bufio.NewReader(a.stdin)
@@ -334,15 +331,6 @@ func (a *app) confirmed(method, path string, body map[string]any) (apiclient.Res
 
 // confirmedWord 同 confirmed，但终端里要输入指定的确认词（卸载要输入 uninstall，设计 10.3）。
 func (a *app) confirmedWord(method, path string, body map[string]any, word string) (apiclient.Response, int) {
-	return a.confirmedAsk(method, path, body, word, nil)
-}
-
-// confirmAsk 是最后确认前的追问（v0.72 回国时问第四道）：打印它那一块；要改选项时返回新的请求体（重新预览、拿新确认码），
-// 不改返回 nil；返回的退出码不是 ExitOK 时什么都不做、退出。round 是第几次预览（重新预览之后只打印、不再问）。
-type confirmAsk func(pw io.Writer, raw []byte, body map[string]any, round int) (map[string]any, int)
-
-// confirmedAsk 同 confirmedWord，多一个可选的追问。
-func (a *app) confirmedAsk(method, path string, body map[string]any, word string, ask confirmAsk) (apiclient.Response, int) {
 	var first any
 	if len(body) > 0 {
 		first = body
@@ -351,24 +339,8 @@ func (a *app) confirmedAsk(method, path string, body map[string]any, word string
 	if code != ExitConfirm {
 		return resp, code
 	}
-	for round := 0; ; round++ {
-		pw, cn := a.printConfirmPreview(resp, body)
-		if ask == nil {
-			return a.confirmWith(method, path, resp, body, word, cn, pw)
-		}
-		nb, c := ask(pw, resp.Body, body, round)
-		if c != ExitOK {
-			return resp, c
-		}
-		if nb == nil {
-			return a.confirmWith(method, path, resp, body, word, cn, pw)
-		}
-		body = nb // 选项改了：带新选项重新发第一步（新的预览、新的确认码），旧码不用
-		resp, code = a.call(method, path, body)
-		if code != ExitConfirm {
-			return resp, code
-		}
-	}
+	pw, cn := a.printConfirmPreview(resp, body)
+	return a.confirmWith(method, path, resp, body, word, cn, pw)
 }
 
 // printConfirmPreview 打印两步确认的预览，返回预览写到哪里和确认码。

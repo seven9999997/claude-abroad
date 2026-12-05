@@ -5,7 +5,7 @@
 # cmd/abroad 的 TestPrivilegedWhitelistMatchesRoutes 核对：每项在命令表里、路由一致、级别是敏感或按本次调用决定；
 # 反过来命令表里敏感、按本次调用决定的命令要么在这里，要么在那份测试的“不提供”表里写明理由。
 up	enable	
-restore	restore	--kill-browsers --claude-proxy=on|off
+restore	restore	--kill-browsers
 main add-source	main-source-add	--file=* --url-file=* --name=* --via-host
 main add-node	main-source-add	--file=* --name=*
 main rm-source	main-source-delete	
@@ -29,7 +29,5 @@ lan on	lan-put
 lan off	lan-put	
 region set	region-put	
 region auto	region-put	
-claude-proxy on	claude-proxy-put	--all
-claude-proxy off	claude-proxy-put	
 strict on	strict-control-put	
 strict off	strict-control-put	

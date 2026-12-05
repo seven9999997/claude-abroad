@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -50,7 +51,25 @@ type uninstallEnv struct {
 	d    *Daemon
 }
 
-// 安装：写入解析锁和托管设置（临时目录）。
+// writeOldClaudeSettings 模拟以前的版本写下的托管设置分片和记录（2026-12-03 起不再写；启动、卸载时按记录删掉）。
+func writeOldClaudeSettings(t *testing.T, cs *claudecfg.Settings) string {
+	t.Helper()
+	const content = "{\n  \"env\": {\n    \"HTTPS_PROXY\": \"http://127.0.0.1:1\"\n  }\n}\n"
+	if err := os.MkdirAll(cs.Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(map[string]any{"version": 1, "port": 1, "content": content, "created_dir": true})
+	if err := os.WriteFile(filepath.Join(cs.RecordDir, claudecfg.RecordFile), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(cs.Dir, claudecfg.FileName)
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// 安装：写入解析锁（临时目录）；启动之后再模拟以前的版本写下的托管设置分片（卸载时按记录删）。
 func newUninstallEnv(t *testing.T, withUninstaller bool) *uninstallEnv {
 	t.Helper()
 	e := &uninstallEnv{env: newEnv(t)}
@@ -62,9 +81,6 @@ func newUninstallEnv(t *testing.T, withUninstaller bool) *uninstallEnv {
 	if _, err := e.lock.Write(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.cs.Write(); err != nil {
-		t.Fatal(err)
-	}
 	o := e.opts()
 	o.Sys.ResolverLock, o.Sys.ClaudeSettings = e.lock, e.cs
 	if withUninstaller {
@@ -72,6 +88,7 @@ func newUninstallEnv(t *testing.T, withUninstaller bool) *uninstallEnv {
 		o.Sys.Uninstaller = e.un
 	}
 	e.d = e.start(o)
+	writeOldClaudeSettings(t, e.cs)
 	return e
 }
 
@@ -93,8 +110,11 @@ func TestUninstallRestoresEverything(t *testing.T) {
 	if _, err := os.Stat(e.lock.Dir); !os.IsNotExist(err) {
 		t.Fatal("解析锁应删掉（目录是我们建的，一并删）")
 	}
-	if st := e.cs.Check(); st.Written {
-		t.Fatal("托管设置应删掉")
+	if _, err := os.Stat(e.cs.Dir); !os.IsNotExist(err) {
+		t.Fatal("以前写过的托管设置应按记录删掉（目录是我们建的，一并删）")
+	}
+	if _, err := os.Stat(filepath.Join(e.dir, claudecfg.RecordFile)); !os.IsNotExist(err) {
+		t.Fatal("托管设置的记录应删掉")
 	}
 	if !e.d.uninstalled() {
 		t.Fatal("应记下已卸载")
@@ -145,5 +165,41 @@ func TestUninstallNeedsConfirm(t *testing.T) {
 	}
 	if !e.lock.Check().Written || e.d.uninstalled() {
 		t.Fatal("不应有改动")
+	}
+}
+
+// 2026-12-03：abroadd 启动时按记录删掉以前的版本写过的托管设置分片，别人的文件不碰；没有记录时同名文件也不碰。
+func TestStartupRemovesOldClaudeSettings(t *testing.T) {
+	e := newEnv(t)
+	base := filepath.Dir(e.dir)
+	_ = os.MkdirAll(e.dir, 0o700)
+	cs := &claudecfg.Settings{Dir: filepath.Join(base, "ClaudeCode", "managed-settings.d"), RecordDir: e.dir}
+	ours := writeOldClaudeSettings(t, cs)
+	foreign := filepath.Join(cs.Dir, "corp.json")
+	_ = os.WriteFile(foreign, []byte(`{"env":{"HTTPS_PROXY":"http://corp:8080"}}`), 0o644)
+	o := e.opts()
+	o.Sys.ClaudeSettings = cs
+	e.start(o)
+	if _, err := os.Stat(ours); !os.IsNotExist(err) {
+		t.Fatal("启动时应按记录删掉我们以前写的分片")
+	}
+	if _, err := os.Stat(filepath.Join(e.dir, claudecfg.RecordFile)); !os.IsNotExist(err) {
+		t.Fatal("记录应删掉")
+	}
+	if b, err := os.ReadFile(foreign); err != nil || !strings.Contains(string(b), "corp:8080") {
+		t.Fatal("别人的分片不应被动")
+	}
+
+	e2 := newEnv(t)
+	base2 := filepath.Dir(e2.dir)
+	cs2 := &claudecfg.Settings{Dir: filepath.Join(base2, "ClaudeCode", "managed-settings.d"), RecordDir: e2.dir}
+	_ = os.MkdirAll(cs2.Dir, 0o755)
+	same := filepath.Join(cs2.Dir, claudecfg.FileName)
+	_ = os.WriteFile(same, []byte("{}\n"), 0o644)
+	o2 := e2.opts()
+	o2.Sys.ClaudeSettings = cs2
+	e2.start(o2)
+	if _, err := os.Stat(same); err != nil {
+		t.Fatal("没有记录时不应删同名文件")
 	}
 }

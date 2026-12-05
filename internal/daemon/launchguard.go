@@ -185,7 +185,7 @@ type LaunchGuardView struct {
 	Allowed       bool                     `json:"allowed"`                  // 现在允许启动 Claude
 	Since         *time.Time               `json:"since,omitempty"`          // 这一段“不允许”开始的时刻
 	CoverAll      bool                     `json:"cover_all,omitempty"`      // 不看启动时间（回国、开机后第一次启动）
-	Layers        []LaunchGuardLayer       `json:"layers"`                   // 四层各自是否生效
+	Layers        []LaunchGuardLayer       `json:"layers"`                   // 第一到第三层各自是否生效
 	Coverage      []claudeproc.CoverageRow `json:"coverage"`                 // 第三层对各种安装方式的覆盖
 	Recent        []claudeproc.GuardRecord `json:"recent"`                   // 最近的拦截
 }
@@ -208,24 +208,13 @@ func (d *Daemon) launchGuardView() LaunchGuardView {
 	if lk := d.opts.Sys.ResolverLock; lk != nil {
 		lock = lk.Check().Effective
 	}
-	cc := d.claudeCodeStatus()
-	l4 := LaunchGuardLayer{Layer: 4, Name: "Claude Code 的本机代理", Effective: cc != nil && cc.Effective && cc.Managed, Note: "只覆盖 Claude Code"}
-	switch { // v0.68：第四道可选、默认关；关着写“未开启”，和“未生效”区分开
-	case cc != nil && !cc.Enabled:
-		l4.Note = ClaudeProxyOffNote
-	case cc != nil && cc.TestMode:
-		l4.Note = ClaudeProxyTestNote
-	case cc != nil && !cc.Managed: // v0.75：只监听时不算管着本机的 Claude Code
-		l4.Note = ClaudeProxyListenNote
-	}
-	v.Coverage = claudeproc.Coverage(d.layer4Covers())
+	v.Coverage = claudeproc.Coverage()
 	v.Layers = []LaunchGuardLayer{
 		{Layer: 1, Name: "Claude 域名解析锁", Effective: lock},
 		{Layer: 2, Name: "启动拦截（系统扩展）", Effective: false, Note: "需要付费开发者账号和 Apple 的授权，暂不提供"},
 		{Layer: 3, Name: "发现即结束", Effective: d.opts.Sys.LaunchGuard != nil},
-		l4,
 	}
-	if !d.opts.Sys.LaunchControl { // M6-4b-1 返工：这次安装没打开启动管控，第一、三、四层是“未启用”而不是“未生效”
+	if !d.opts.Sys.LaunchControl { // M6-4b-1 返工：这次安装没打开启动管控，第一、三层是“未启用”而不是“未生效”
 		v.LaunchControl = false
 		for i := range v.Layers {
 			if v.Layers[i].Layer != 2 {
@@ -247,9 +236,4 @@ func (d *Daemon) launchGuardView() LaunchGuardView {
 
 func (d *Daemon) handleLaunchGuard(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, d.launchGuardView())
-}
-
-// layer4Covers 报告第四道现在是否管着本机的 Claude Code（打开、不是测试模式）：覆盖范围里的兜底说明按它生成。
-func (d *Daemon) layer4Covers() bool {
-	return d.cpAvailable() && d.cpOn.Load() && d.cpManaged.Load() && !d.cpTestMode()
 }

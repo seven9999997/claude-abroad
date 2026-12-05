@@ -90,45 +90,6 @@
         ],
         "type": "object"
       },
-      "ClaudecfgConflict": {
-        "properties": {
-          "file": {
-            "type": "string"
-          },
-          "var": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "file",
-          "var"
-        ],
-        "type": "object"
-      },
-      "ClaudecfgStatus": {
-        "properties": {
-          "conflicts": {
-            "items": {
-              "$ref": "#/components/schemas/ClaudecfgConflict"
-            },
-            "type": "array"
-          },
-          "effective": {
-            "type": "boolean"
-          },
-          "problem": {
-            "type": "string"
-          },
-          "written": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "effective",
-          "written"
-        ],
-        "type": "object"
-      },
       "ClaudedomainsEntry": {
         "properties": {
           "count": {
@@ -432,174 +393,8 @@
         ],
         "type": "object"
       },
-      "DaemonClaudeProxyChange": {
-        "properties": {
-          "conflicts": {
-            "items": {
-              "$ref": "#/components/schemas/ClaudecfgConflict"
-            },
-            "type": "array"
-          },
-          "notes": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "ok": {
-            "type": "boolean"
-          },
-          "target": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "ok",
-          "target"
-        ],
-        "type": "object"
-      },
-      "DaemonClaudeProxyConn": {
-        "properties": {
-          "action": {
-            "type": "string"
-          },
-          "app": {
-            "type": "string"
-          },
-          "at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "claude": {
-            "type": "boolean"
-          },
-          "exit": {
-            "type": "string"
-          },
-          "host": {
-            "type": "string"
-          },
-          "ok": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "action",
-          "app",
-          "at",
-          "claude",
-          "ok"
-        ],
-        "type": "object"
-      },
-      "DaemonClaudeProxySetting": {
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "managed": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "enabled"
-        ],
-        "type": "object"
-      },
-      "DaemonClaudeProxyStatus": {
-        "properties": {
-          "accepted": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "effective": {
-            "type": "boolean"
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "leftover": {
-            "type": "boolean"
-          },
-          "listen_error": {
-            "type": "string"
-          },
-          "listening": {
-            "type": "boolean"
-          },
-          "managed": {
-            "type": "boolean"
-          },
-          "port": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "recent": {
-            "items": {
-              "$ref": "#/components/schemas/DaemonClaudeProxyConn"
-            },
-            "type": "array"
-          },
-          "refused": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "settings": {
-            "$ref": "#/components/schemas/ClaudecfgStatus"
-          },
-          "test_mode": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "effective",
-          "enabled",
-          "listening"
-        ],
-        "type": "object"
-      },
-      "DaemonClaudeProxyView": {
-        "properties": {
-          "available": {
-            "type": "boolean"
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "leftover": {
-            "type": "boolean"
-          },
-          "managed": {
-            "type": "boolean"
-          },
-          "note": {
-            "type": "string"
-          },
-          "notes": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "status": {
-            "$ref": "#/components/schemas/DaemonClaudeProxyStatus"
-          },
-          "test_mode": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "available",
-          "enabled"
-        ],
-        "type": "object"
-      },
       "DaemonConfirmNeeded": {
         "properties": {
-          "claude_proxy": {
-            "$ref": "#/components/schemas/DaemonRestoreClaudeProxy"
-          },
           "code": {
             "type": "string"
           },
@@ -1462,31 +1257,6 @@
         },
         "type": "object"
       },
-      "DaemonRestoreClaudeProxy": {
-        "properties": {
-          "conflicts": {
-            "items": {
-              "$ref": "#/components/schemas/ClaudecfgConflict"
-            },
-            "type": "array"
-          },
-          "current": {
-            "type": "boolean"
-          },
-          "target": {
-            "type": "boolean"
-          },
-          "test_mode": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "current",
-          "target",
-          "test_mode"
-        ],
-        "type": "object"
-      },
       "DaemonRestorePreviewView": {
         "properties": {
           "browser_note": {
@@ -1497,9 +1267,6 @@
               "$ref": "#/components/schemas/ClaudeprocTarget"
             },
             "type": "array"
-          },
-          "claude_proxy": {
-            "$ref": "#/components/schemas/DaemonRestoreClaudeProxy"
           },
           "note": {
             "type": "string"
@@ -1530,9 +1297,6 @@
       },
       "DaemonRestoreRequest": {
         "properties": {
-          "claude_proxy": {
-            "type": "boolean"
-          },
           "confirm": {
             "type": "string"
           },
@@ -1715,12 +1479,6 @@
           },
           "busy": {
             "type": "boolean"
-          },
-          "claude_code": {
-            "$ref": "#/components/schemas/DaemonClaudeProxyStatus"
-          },
-          "claude_proxy_change": {
-            "$ref": "#/components/schemas/DaemonClaudeProxyChange"
           },
           "corrupt": {
             "type": "boolean"
@@ -3719,7 +3477,7 @@
     },
     "/v1/restore": {
       "post": {
-        "description": "回国：一律两步确认；可带 claude_proxy（回国之后第四道开或关，确认码按原值绑定；先回国、成功后才切换，结果在 claude_proxy_change；v0.72）",
+        "description": "回国：一律两步确认",
         "operationId": "restore",
         "requestBody": {
           "content": {
@@ -3757,7 +3515,7 @@
     },
     "/v1/restore/preview": {
       "get": {
-        "description": "回国会结束的 Claude 进程清单和第四道的现状、冲突（只查看：不签发确认码、不改任何状态；?kill_browsers=true、?claude_proxy=on|off 按勾选预览；design 10.1、v0.72）",
+        "description": "回国会结束的 Claude 进程清单（只查看：不签发确认码、不改任何状态；?kill_browsers=true 按勾选预览；design 10.1）",
         "operationId": "restore-preview",
         "responses": {
           "200": {
@@ -3838,71 +3596,6 @@
           }
         },
         "x-level": "per_call"
-      }
-    },
-    "/v1/settings/claude-proxy": {
-      "get": {
-        "description": "第四道（Claude Code 的本机代理）的开关和状态（默认关；没打开启动管控时 available 为假）",
-        "operationId": "claude-proxy-get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DaemonClaudeProxyView"
-                }
-              }
-            },
-            "description": "成功"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorBody"
-                }
-              }
-            },
-            "description": "出错"
-          }
-        },
-        "x-level": "read"
-      },
-      "put": {
-        "description": "打开或关闭第四道：两个方向都要本人授权；打开时别的托管设置定义了代理变量就拒绝（422，conflicts 列出文件和变量）",
-        "operationId": "claude-proxy-put",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DaemonClaudeProxySetting"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DaemonClaudeProxyView"
-                }
-              }
-            },
-            "description": "成功"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorBody"
-                }
-              }
-            },
-            "description": "出错"
-          }
-        },
-        "x-level": "sensitive"
       }
     },
     "/v1/settings/lan": {

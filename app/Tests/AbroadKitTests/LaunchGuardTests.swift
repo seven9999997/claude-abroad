@@ -77,7 +77,7 @@ final class Counter: @unchecked Sendable {
 
 @MainActor
 @Test func settingsLaunchGuardText() async {
-    let lg = #"{"allowed":false,"since":"2026-11-25T12:00:00Z","cover_all":true,"layers":[{"layer":1,"name":"Claude 域名解析锁","effective":true},{"layer":2,"name":"启动拦截（系统扩展）","effective":false,"note":"暂不提供"},{"layer":3,"name":"发现即结束","effective":true},{"layer":4,"name":"Claude Code 的本机代理","effective":false,"note":"只覆盖 Claude Code"}],"coverage":[{"kind":"npm","name":"Claude Code（npm 安装）","status":"not_covered","reason":"签名确认不了"}],"recent":[{"time":"2026-11-25T12:00:01Z","pid":7,"kind":"native","name":"Claude Code"}]}"#
+    let lg = #"{"allowed":false,"since":"2026-11-25T12:00:00Z","cover_all":true,"layers":[{"layer":1,"name":"Claude 域名解析锁","effective":true},{"layer":2,"name":"启动拦截（系统扩展）","effective":false,"note":"暂不提供"},{"layer":3,"name":"发现即结束","effective":true}],"coverage":[{"kind":"npm","name":"Claude Code（npm 安装）","status":"not_covered","reason":"签名确认不了"}],"recent":[{"time":"2026-11-25T12:00:01Z","pid":7,"kind":"native","name":"Claude Code"}]}"#
     let t = FakeTransport { req in
         switch req.path {
         case "/v1/launchguard": return json(200, lg)
@@ -166,7 +166,7 @@ final class Counter: @unchecked Sendable {
     #expect(body.contains("\"sharelink\"") && body.contains("trojan:"), "请求体里的斜杠可能被转义：\(body)")
 }
 
-/// M6-4b-1 返工：没打开启动管控（状态里 launch_control 为假或缺省、也没有解析锁和第四层）时，启动管控、解析锁、第四层都写“未启用”。
+/// M6-4b-1 返工：没打开启动管控（状态里 launch_control 为假或缺省、也没有解析锁）时，启动管控、解析锁都写“未启用”。
 @MainActor
 @Test func settingsLaunchControlOff() async {
     let t = FakeTransport { req in
@@ -180,5 +180,4 @@ final class Counter: @unchecked Sendable {
     await m.load()
     #expect(m.launchControlText == L10n.launchControlOff)
     #expect(m.resolverLockText == L10n.launchControlOff)
-    #expect(m.claudeCodeText == L10n.launchControlOff)
 }

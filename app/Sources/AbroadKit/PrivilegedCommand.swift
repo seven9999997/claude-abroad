@@ -41,8 +41,6 @@ public enum PrivilegedSubcommand: String, CaseIterable, Sendable {
     case lanOff = "lan off"
     case regionSet = "region set"
     case regionAuto = "region auto"
-    case claudeProxyOn = "claude-proxy on"
-    case claudeProxyOff = "claude-proxy off"
     case strictOn = "strict on"
     case strictOff = "strict off"
 
@@ -52,8 +50,7 @@ public enum PrivilegedSubcommand: String, CaseIterable, Sendable {
     /// 不带值的位置参数不在这里（由 arguments 生成）。
     public var allowedFlags: [String] {
         switch self {
-        case .restore: return ["--kill-browsers", "--claude-proxy=on|off"]
-        case .claudeProxyOn: return ["--all"]
+        case .restore: return ["--kill-browsers"]
         case .mainAddSource: return ["--file=*", "--url-file=*", "--name=*", "--via-host"]
         case .mainAddNode: return ["--file=*", "--name=*"]
         case .mainUse: return ["--via=*"]

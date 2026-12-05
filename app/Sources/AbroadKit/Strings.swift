@@ -227,7 +227,7 @@ public enum L10n {
     public static let ccStatAccounts = "账号"
     public static let ccStatLoggedIn = "已登录"
     public static let ccStatNotLoggedIn = "还没登录"
-    public static let ccStatFallback = "caibao 兜底"
+    public static let ccStatViaCaibao = "经 caibao"
     /// 时长：3 天 2 小时、2 小时 5 分、5 分钟、30 秒。
     public static func duration(_ s: Int64) -> String {
         if s >= 86400 { return "\(s / 86400) 天 \((s % 86400) / 3600) 小时" }
@@ -282,26 +282,47 @@ public enum L10n {
     public static let ccNoTerminal = "找不到“终端”应用"
     public static func ccOpenTerminalFailed(_ why: String) -> String { "在终端中打开失败：" + why + "。可以复制下面的启动命令到终端里运行。" }
     public static let ccCopy = "复制"
-    public static let ccFallbackTitle = "caibao 兜底（第四道）"
-    public static let ccFallbackSubtitle = "打开后本机代理开始监听；下面哪个账号打开了“经第四道联网”，哪个就只经它联网，别的账号照旧"
-    public static let ccFallbackListenNote = "只有处于“已启用”时这些账号能连上；回国、停用时一律连不上，不会退回本机网络。不改系统设置，别的 Claude Code 不受影响。"
-    public static let ccFallbackManagedNote = "现在是“管本机所有 Claude Code”：系统的托管设置会盖过每个账号自己的代理设置，所有账号都经它联网。要按账号选，在设置窗口里改回只监听（点“打开…”）。"
-    public static let ccFallbackOn = "已打开"
-    public static let ccFallbackOnAll = "已打开（管所有）"
-    // 每个账号的“经第四道联网”（v0.75）
-    public static let ccViaFallback = "经第四道联网"
-    public static let ccViaFallbackHelp = "改这个账号自己的 settings.json：env 里的代理变量指向本机代理 127.0.0.1:47821；关掉时还原原来的值"
-    public static let ccViaFallbackOn = "经第四道（本机代理）"
-    public static func ccViaFallbackDone(_ name: String, _ path: String) -> String {
-        "账号 \(name) 改为经第四道联网（已写进 \(path)）。已经在运行的 Claude Code 要重新打开才生效。"
+    // 每个账号的“经 caibao 联网”（v0.75 的“经第四道联网”；v0.78 起第四道就是 caibao）
+    public static let ccViaCaibao = "经 caibao 联网"
+    public static let ccViaCaibaoHelp = "改这个账号自己的 settings.json：env 里的代理变量指向 caibao 的本地代理（127.0.0.1:7891）；关掉时还原原来的值。Claude 出国启用与否都照常走 caibao。"
+    public static let ccViaCaibaoNeedsInstall = "先在上面安装 caibao，才能打开"
+    public static let ccViaCaibaoOn = "经 caibao"
+    public static func ccViaCaibaoDone(_ name: String, _ path: String) -> String {
+        "账号 \(name) 改为经 caibao 联网（已写进 \(path)）。已经在运行的 Claude Code 要重新打开才生效。"
     }
-    public static func ccViaFallbackUndone(_ name: String) -> String {
-        "账号 \(name) 不再经第四道联网，settings.json 里的代理变量已还原。已经在运行的 Claude Code 要重新打开才生效。"
+    public static func ccViaCaibaoUndone(_ name: String) -> String {
+        "账号 \(name) 不再经 caibao 联网，settings.json 里的代理变量已还原。已经在运行的 Claude Code 要重新打开才生效。"
     }
-    public static let ccViaFallbackNeedsSwitch = "第四道还没打开：这个账号现在连不上，先打开上面的开关"
-    public static let ccFallbackOff = "未打开"
-    public static let ccFallbackNoSwitch = "这次安装没有打开启动管控，没有第四道的开关。"
+    public static let ccViaCaibaoAgentDown = "caibao 的本地 Agent 现在不在线：这个账号连不上，先在上面看 caibao 的状态"
+    public static let ccLegacyFallback = "这个账号还指向已经取消的旧第四道（127.0.0.1:47821），现在连不上：打开开关改成经 caibao，或关掉还原原来的设置。"
     public static let ccEnvHint = "每个账号固定走哪条线路：在它数据目录的 settings.json 里写 env（如 HTTPS_PROXY）。环境里设了 ANTHROPIC_API_KEY 一类的变量时会盖过各账号的登录，abroad cc-account run 会拒绝启动。"
+    // caibao 线路（v0.77）：用户自己的 caibao_vps 客户端。
+    public static let cbTitle = "caibao 线路"
+    public static let cbSubtitle = "你自己的 caibao_vps（第四道）：打开了“经 caibao 联网”的账号经本机 Agent（127.0.0.1:7891）和你的 VPS 出去，Anthropic 看到的是 VPS 的 IP。安装只装程序和 Agent，不改任何 Claude 的配置。"
+    public static let cbNotInstalled = "没装"
+    public static let cbAgentUp = "Agent 在线"
+    public static let cbAgentDown = "已装，Agent 不在线"
+    public static let cbAgentDownHint = "caibao 装了，但本地 Agent 没在 7891 端口上：在终端执行 caibao status 看原因，或 caibao restart。"
+    public static let cbInstall = "安装 caibao…"
+    public static let cbReinstall = "重新安装…"
+    public static let cbRefresh = "刷新"
+    public static let cbFormTitle = "安装 caibao 线路"
+    public static let cbFormIntro = "四样都来自你的 caibao 服务端：下载地址是 VPS 上的下载目录，relay、token、指纹是 install-relay.sh 第一次运行时打印的。"
+    public static let cbFieldBase = "下载地址"
+    public static let cbFieldBasePlaceholder = "https://<VPS_IP>:8788/dl"
+    public static let cbFieldRelay = "relay"
+    public static let cbFieldRelayPlaceholder = "<VPS_IP>:8444"
+    public static let cbFieldToken = "token"
+    public static let cbFieldFingerprint = "证书指纹"
+    public static let cbFormNotes = "会在终端里运行 caibao 自己的安装脚本（不用 sudo）：程序装到 ~/.claude-proxy，在 ~/.zshrc 里加 PATH，Agent 装成登录自启的 LaunchAgent。不带 --initenv、--dns：默认账号的 settings.json 和 /etc/resolver 都不碰。token 只交给 caibao，存在它自己的 ~/.claude-proxy/caibao.json；Claude 出国不另存。"
+    public static let cbTZNote = "直接用 caibao run claude 启动时，它默认会给 Claude 设时区和语言的环境变量，可能和 Claude 出国按出口设的系统时区不一样；不想要时执行 touch ~/.claude-proxy/notz。"
+    public static let cbStartInstall = "在终端里安装"
+    public static let cbStarted = "已在终端里开始安装 caibao，装完回到这里点“刷新”看状态。"
+    public static let cbInstallDoneTerminal = "caibao 装好了。在 Claude 出国的账号页，对要走 caibao 的账号打开“经 caibao 联网”。"
+    public static let cbInstallFailedTerminal = "caibao 没装好：看上面的输出（多半是下载地址、token 或指纹不对，或者连不上 VPS），改好后在 Claude 出国里重新安装。"
+    public static let cbPressReturn = "按回车关闭这个窗口…"
+    public static let cbSetupTitle = "可选：同时安装 caibao 线路"
+    public static let cbSetupText = "有自己的 caibao_vps 的话，可以现在一起装上，之后在账号页对某个账号打开“经 caibao 联网”。不装也不影响 Claude 出国。"
     // 环境检测页的总览卡片和分组（2026-12-02 改版）。
     public static let envHeroPass = "环境检测全部通过"
     public static func envHeroFail(_ n: Int) -> String { "有 \(n) 个硬性项没通过" }
@@ -447,7 +468,6 @@ public enum L10n {
         default: return domain + " " + kind
         }
     }
-    // M6-3b：第四层（Claude Code 的托管设置和本机代理端口）
     // M6-4b：打开 Claude、启动管控
     public static let openClaudeButton = "打开 Claude"
     public static let openClaudeNotEnabled = "已启用之后才能打开 Claude"
@@ -480,7 +500,6 @@ public enum L10n {
     public static let returnBlockHomeTitle = "已拦截 Anthropic 的地址"
     public static let returnBlockHome = "本机直连 Anthropic 的地址已被拦截（回国拦截，只有卸载才解除）"
     public static let loginItemHint = "如果 Claude 设了“登录时打开”，请在 Claude 的设置里关掉：开机时它会比 Claude 出国先起来，会被拦下"
-    public static let claudeCodeTitle = "第四层：Claude Code 的本机代理"
     // M6-7：程序完整性（没有付费开发者账号，用清单校验代替系统签名校验）
     public static let integrityTitle = "程序完整性"
     public static let integrityAlertTitle = "程序文件不完整，不能启用"
@@ -505,19 +524,6 @@ public enum L10n {
     public static let prepareTitle = "首次准备"
     public static let prepareDone = "已完成"
     public static let prepareNotDone = "没有完成（后台下次启动时重试）"
-    public static let claudeCodeUnknown = "后台没有报告第四层的状态"
-    public static let claudeCodeNotWritten = "托管设置没有写入"
-    // v0.68：第四道是可选的开关，默认关（用户 2026-11-27）。关着写“未开启”，和“未生效”区分开。
-    public static let claudeCodeOff = "未开启（默认关）：Claude Code 不经本机代理，回国后靠第一层（解析锁）和第五层（回国拦截）"
-    public static let claudeCodeTestMode = "测试模式（开发版安装）：只监听，不写托管设置；只有打开了“经第四道联网”的账号走它"
-    public static let claudeCodeLeftover = "托管设置目录里还有 claude-abroad.json（被改过所以没有删，或是上一版写下的）：它会把 Claude Code 指向一个没在听的端口，请自己检查后删掉，或再执行一次下面的关闭命令"
-    public static let claudeCodeConsequenceTitle = "打开的后果："
-    /// 打开第四道的后果（和后台 daemon.ClaudeProxyConsequences 内容一致；命令行打开前打印同样的三句）。
-    public static let claudeCodeConsequences = [
-        "这台 Mac 上所有 Claude Code 都会被指向 Claude 出国的本机代理（127.0.0.1:47821）。",
-        "没有处于“已启用”时，Claude Code 一律连不上，包括经本机别的代理线路启动的。",
-        "关掉开关（sudo abroad claude-proxy off）或卸载才恢复。",
-    ]
     // ---- v0.76：严格管控（默认关）----
     public static let strictTitle = "严格管控"
     /// 打开的后果（和后台 daemon.StrictControlConsequences 逐字相同，Go 的测试对照）。
@@ -537,37 +543,6 @@ public enum L10n {
     public static let strictSecondMessage = "打开后，只要不在“已启用”状态，Claude 一启动就会被结束，回国后 Claude 和经别的线路运行的 Claude Code 都连不上。现在是回国状态的话，正在用的 Claude Code 会话会马上断开。"
     public static let strictSecondConfirm = "确认打开"
     public static let strictLayerOff = "严格管控关着，这一层不起作用"
-
-    /// v0.75：只开本机代理端口时的说明（和后台 daemon.ClaudeProxyListenConsequences 内容一致）。
-    public static let claudeCodeListenConsequences = [
-        "本机代理端口 127.0.0.1:47821 开始监听，不改系统的托管设置，别的 Claude Code 照旧。",
-        "哪个账号走它，在应用的“Claude Code 账号”页给账号打开“经第四道联网”（写进那个账号自己的 settings.json）。",
-        "这些账号只在处于“已启用”时能连上，其余时候一律连不上，不会退回本机网络。",
-    ]
-    public static let claudeCodeListenOnly = "已打开，只监听：只有打开了“经第四道联网”的账号走它，别的 Claude Code 不受它管"
-    public static let claudeCodeAllTitle = "选“管所有 Claude Code”的后果："
-    public static let claudeCodeAllLabel = "管本机所有 Claude Code（写托管设置，在终端里执行）："
-    public static let claudeCodeAllCommand = "sudo abroad claude-proxy on --all"
-    public static let claudeCodeTurnAll = "管所有 Claude Code…"
-    public static let claudeCodeOnLabel = "打开（在终端里执行，会先显示后果并要求确认）："
-    public static let claudeCodeOffLabel = "关闭（在终端里执行）："
-    public static let claudeCodeOnCommand = "sudo abroad claude-proxy on"
-    public static let claudeCodeOffCommand = "sudo abroad claude-proxy off"
-    public static let claudeCodeEffective = "生效中：Claude Code 只经本机代理端口联网，回国后一律连不上"
-    public static let claudeCodeNotEffective = "未生效"
-    public static func claudeCodeProblem(_ kind: String) -> String {
-        switch kind {
-        case "missing": return "托管设置文件不在了"
-        case "modified": return "托管设置文件被改过"
-        case "unreadable": return "托管设置文件普通用户读不到"
-        case "permission": return "托管设置文件权限不对"
-        default: return kind
-        }
-    }
-    public static let claudeCodePortDown = "本机代理端口没在听（可能被别的程序占着）"
-    public static func claudeCodeConflicts(_ items: [String]) -> String { "别的托管设置文件也定义了代理变量：" + items.joined(separator: "、") }
-    public static let claudeCodeUnparsable = "解析不了"
-    public static let claudeCodeScope = "只覆盖 Claude Code，不覆盖 Claude 桌面版和浏览器"
     public static func resolverLockConflicts(_ doms: [String]) -> String { "有别的软件写的同名文件：" + doms.joined(separator: "、") + "（这些域名不受锁保护）" }
     public static let uninstall = "卸载"
     public static let uninstallInInstaller = "应用里卸载：上面“后台服务”一栏的“卸载 Claude 出国…”（会先列出要做的事，确认后输一次管理员密码）；也可以在终端里执行开发安装的卸载脚本 sudo scripts/m6/install/uninstall.sh"
@@ -722,49 +697,8 @@ extension L10n {
     public static let privEnableBlocked = "现在不能启用："
     public static let privEnableNoChange = "启用会接管本机网络；地区不会变，不结束任何进程。"
     public static let privEnableAlready = "已经是启用状态。"
-    public static let privClaudeProxyOff = "关掉之后，回国后靠解析锁和回国拦截。"
-    // v0.72：回国确认里选第四道（四句和后台 daemon.ClaudeProxyRestore* 逐字相同，Go 测试对照）。
-    public static let restoreClaudeProxyOption = "回国后开启 Claude Code 兜底（第四道）"
-    public static let restoreClaudeProxyOffNote = "回国后 Claude Code 不再被指向本机代理，回国后靠解析锁和回国拦截挡住它（默认状态）"
-    public static let restoreClaudeProxyTestNote = "测试模式：只监听，不写托管设置，本机真实的 Claude Code 不受它管"
-    public static let restoreClaudeProxyKeepOn = "第四道保持现状（开）"
-    public static let restoreClaudeProxyKeepOff = "第四道保持现状（关）"
-    public static let restoreClaudeProxyOnTitle = "回国后打开第四道（Claude Code 的本机代理）的后果："
-    /// 确认框里第四道那一块的文字（按目标状态）：关 → 开是开关已有的三句后果，开 → 关一句，不变一行现状；测试模式另加一句。
-    public static func claudeProxyLines(current: Bool, target: Bool, testMode: Bool) -> [String] {
-        var out: [String]
-        switch (current, target) {
-        case (true, true): out = [restoreClaudeProxyKeepOn]
-        case (false, false): out = [restoreClaudeProxyKeepOff]
-        case (false, true): out = [restoreClaudeProxyOnTitle] + claudeCodeConsequences
-        case (true, false): out = [restoreClaudeProxyOffNote]
-        }
-        if testMode { out.append(restoreClaudeProxyTestNote) }
-        return out
-    }
-    /// 勾选打开、只读预览带回冲突时（“执行”不可点）。
-    public static func restoreClaudeProxyBlocked(_ items: [String]) -> String {
-        "打开第四道会被拒绝：别的托管设置文件也定义了代理变量：" + items.joined(separator: "、") + "。去掉这些变量后再试，或取消勾选再回国（不会替你改别人的文件）。"
-    }
-    /// 执行时命令行第一步才发现的冲突（只读预览之后才出现）：什么都没改。
-    public static func restoreClaudeProxyConflicts(_ items: [String]) -> String {
-        "没有回国，什么都没有改：别的托管设置文件也定义了代理变量：" + items.joined(separator: "、") + "。去掉这些变量后再试，或取消勾选再回国。"
-    }
-    /// 回国成功、切换第四道失败（警告样式）。
-    public static func restoreClaudeProxyChangeFailed(_ notes: [String]) -> String {
-        "回国已完成，但第四道没有切换：" + notes.joined(separator: "；")
-    }
-    public static let restoreClaudeProxyChangeOn = "已完成；第四道已打开"
-    public static let restoreClaudeProxyChangeOff = "已完成；第四道已关闭"
-    /// 冲突的一项：“文件 的 变量”（解析不了的文件写“文件（解析不了）”）。
-    public static func conflictItem(file: String, variable: String?) -> String {
-        if let v = variable, !v.isEmpty { return file + " 的 " + v }
-        return file + "（解析不了）"
-    }
-    public static let claudeCodeTurnOn = "打开…"
     public static let privScriptFailed = "系统密码框的脚本没能准备好"
     public static func privErrorNumber(_ n: Int) -> String { "系统返回错误 \(n)" }
-    public static let claudeCodeTurnOff = "关闭…"
     /// 系统密码框里的提示（标题栏里是应用名）。
     public static func privPrompt(_ what: String) -> String { "Claude 出国要以管理员身份执行：\(what)" }
     /// 退出码（命令行 0–7，加我们的 31、32）对应的说明。
@@ -813,9 +747,6 @@ extension L10n {
         case let .ruleListRemove(kind, item): return "规则名单（\(kind)）去掉 \(item)"
         case let .udp443(on): return on ? "拦截 UDP 443" : "不再拦截 UDP 443"
         case let .allowLAN(on): return on ? "打开“允许局域网”" : "关掉“允许局域网”"
-        case let .claudeProxy(on, all):
-            if !on { return "关掉第四道（Claude Code 的本机代理）" }
-            return all ? "让第四道管本机所有 Claude Code（写托管设置）" : "打开第四道（只开本机代理端口）"
         case let .strictControl(on): return on ? "打开严格管控" : "关掉严格管控"
         }
     }
@@ -834,7 +765,6 @@ extension L10n {
         case .exitRemove: return ["规则里引用它的应用会回到主代理。"]
         case .appSet, .appRemove, .ruleListAdd, .ruleListRemove, .udp443: return ["改的是分流规则：放松保护的改动要本人授权。"]
         case let .allowLAN(on): return on ? ["现在：关。打开后，局域网里的设备（打印机、NAS、路由器后台）可以直连。"] : ["关掉后更严：局域网地址也一律走代理或拦截。"]
-        case let .claudeProxy(on, all): return on ? (all ? claudeCodeConsequences : claudeCodeListenConsequences) : [privClaudeProxyOff]
         case let .strictControl(on): return on ? strictConsequences : [strictOffConsequence]
         }
     }

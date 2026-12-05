@@ -308,31 +308,72 @@ public struct CCAccounts: Sendable {
         (a.isDefault ? f.defaultCommand : a.command) ?? Self.defaultCommand
     }
 
-    // MARK: 经第四道联网（v0.75）
+    // MARK: 经 caibao 联网（v0.75 的“经第四道联网”；v0.78 起第四道就是 caibao）
 
-    /// 第四道的本机代理（和后台 claudecfg 的 ProxyURL、NoProxy、Vars 相同）。
-    public static let fallbackProxyURL = "http://127.0.0.1:47821"
-    public static let fallbackNoProxy = "localhost,127.0.0.1,::1"
+    /// 写进 settings.json 的代理变量（大小写各一份）。
     public static let proxyVars = ["https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY", "no_proxy", "NO_PROXY"]
+    /// 和 caibao initenv 写的 NO_PROXY 相同。
+    public static let caibaoNoProxy = "localhost,127.0.0.1,::1,0.0.0.0,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,.local"
+    /// v0.75–v0.77 写过的第四道（abroadd 的 47821，v0.78 删除）：只为认出来、关掉时还原。
+    static let legacyProxyURL = "http://127.0.0.1:47821"
+    static let legacyNoProxy = "localhost,127.0.0.1,::1"
 
-    static func fallbackValue(_ v: String) -> String { v.lowercased() == "no_proxy" ? fallbackNoProxy : fallbackProxyURL }
+    /// caibao 本地代理的地址（和 caibao 的 localProxyURL 相同：http://caibao:<口令>@<listen>）。
+    /// 读 caibao 自己的 ~/.claude-proxy/caibao.json（只读）；没装、读不了时给面向用户的话。
+    public func caibaoProxyURL(action: String) throws -> String {
+        let p = (Caibao.installDir(home: home) as NSString).appendingPathComponent("caibao.json")
+        guard let data = fm.contents(atPath: p),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw CCAccountsError(action, "读不到 caibao 的配置 " + p, "先在账号页安装 caibao")
+        }
+        guard let pass = obj["local_password"] as? String, !pass.isEmpty,
+              pass.rangeOfCharacter(from: CharacterSet(charactersIn: "@/:#?% \n")) == nil else {
+            throw CCAccountsError(action, "caibao 的配置里没有本地代理口令", "在账号页重新安装 caibao")
+        }
+        var listen = "127.0.0.1:\(Caibao.agentPort)"
+        if let l = obj["listen"] as? String, !l.isEmpty {
+            guard l.hasPrefix("127.0.0.1:"), Int(l.dropFirst("127.0.0.1:".count)) != nil else {
+                throw CCAccountsError(action, "caibao 的本地代理地址不是 127.0.0.1", "检查 caibao.json 的 listen")
+            }
+            listen = l
+        }
+        return "http://caibao:" + pass + "@" + listen
+    }
+
+    /// 这个值是不是我们写的（caibao 的或旧的第四道的）：关掉时只撤这些。
+    static func isOurs(_ v: String, key: String) -> Bool {
+        if key.lowercased() == "no_proxy" { return v == caibaoNoProxy || v == legacyNoProxy }
+        return v == legacyProxyURL || v.hasPrefix("http://caibao:") && v.contains("@127.0.0.1:")
+    }
 
     /// 这个账号的 settings.json（默认账号是 ~/.claude/settings.json）。
     public func settingsPath(_ a: CCAccount) -> String { (configDir(a) as NSString).appendingPathComponent("settings.json") }
 
-    /// 这个账号经第四道联网：settings.json 的 env 里 HTTPS_PROXY（或 https_proxy）指向本机代理。
-    public func viaFallback(_ a: CCAccount) -> Bool {
+    private func proxyEnv(_ a: CCAccount) -> [String: Any]? {
         guard let data = fm.contents(atPath: settingsPath(a)),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let env = obj["env"] as? [String: Any] else { return false }
-        return (env["HTTPS_PROXY"] as? String) == Self.fallbackProxyURL || (env["https_proxy"] as? String) == Self.fallbackProxyURL
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return obj["env"] as? [String: Any]
     }
 
-    /// 打开或关掉“经第四道联网”：改这个账号自己的 settings.json 的 env（只动那六个代理变量，别的键原样保留）。
+    /// 这个账号经 caibao 联网：settings.json 的 env 里 HTTPS_PROXY（或 https_proxy）指向 caibao 的本地代理。
+    public func viaCaibao(_ a: CCAccount) -> Bool {
+        guard let env = proxyEnv(a) else { return false }
+        return ["HTTPS_PROXY", "https_proxy"].contains { k in (env[k] as? String).map { Self.isOurs($0, key: k) && $0 != Self.legacyProxyURL } ?? false }
+    }
+
+    /// 还指向已经删掉的第四道（47821）：v0.78 之前打开过开关、还没改过来的账号。
+    public func viaLegacyFallback(_ a: CCAccount) -> Bool {
+        guard let env = proxyEnv(a) else { return false }
+        return (env["HTTPS_PROXY"] as? String) == Self.legacyProxyURL || (env["https_proxy"] as? String) == Self.legacyProxyURL
+    }
+
+    /// 打开或关掉“经 caibao 联网”：改这个账号自己的 settings.json 的 env（只动那六个代理变量，别的键原样保留）。
     /// 打开前把原有的代理变量记进账号记录，关掉时还原；关掉时只撤我们写的值（被用户改过的变量不动）。
-    public func setViaFallback(_ name: String, _ on: Bool) throws {
-        let action = on ? "让账号经第四道联网" : "让账号不再经第四道联网"
+    public func setViaCaibao(_ name: String, _ on: Bool) throws {
+        let action = on ? "让账号经 caibao 联网" : "让账号不再经 caibao 联网"
         var f = try load()
+        let caibaoURL = on ? try caibaoProxyURL(action: action) : ""
+        let ours = { (k: String) in k.lowercased() == "no_proxy" ? Self.caibaoNoProxy : caibaoURL }
         guard let a = find(f, name) else { throw CCAccountsError(action, "没有叫 " + name + " 的账号", "刷新后重试") }
         let path = settingsPath(a), key = a.name.lowercased()
         var obj: [String: Any] = [:]
@@ -358,19 +399,19 @@ public struct CCAccounts: Sendable {
         var env = obj["env"] as? [String: Any] ?? [:]
         var backups = f.proxyBackups ?? [:]
         if on {
-            if viaFallback(a) && backups[key] != nil { return }
+            if Self.proxyVars.allSatisfy({ (env[$0] as? String) == ours($0) }) && backups[key] != nil { return }
             var old: [String: String] = [:]
             for v in Self.proxyVars {
-                if let cur = env[v] as? String, cur != Self.fallbackValue(v) { old[v] = cur }
+                if let cur = env[v] as? String, !Self.isOurs(cur, key: v) { old[v] = cur }
             }
             if backups[key] == nil { backups[key] = old }
             f.proxyBackups = backups
             try save(f) // 先记下原值，写 settings 失败时还能还原
-            for v in Self.proxyVars { env[v] = Self.fallbackValue(v) }
+            for v in Self.proxyVars { env[v] = ours(v) }
         } else {
             let old = backups[key] ?? [:]
-            for v in Self.proxyVars where (env[v] as? String) == Self.fallbackValue(v) {
-                env[v] = old[v]
+            for v in Self.proxyVars {
+                if let cur = env[v] as? String, Self.isOurs(cur, key: v) { env[v] = old[v] }
             }
         }
         if env.isEmpty { obj.removeValue(forKey: "env") } else { obj["env"] = env }
@@ -458,6 +499,9 @@ public struct CCAccounts: Sendable {
     }
 
     public func removeTerminalScript(_ url: URL) { try? fm.removeItem(at: url) }
+
+    /// 只读：path 是不是可执行文件（caibao 装没装，v0.77）。
+    public func isExecutable(_ path: String) -> Bool { fm.isExecutableFile(atPath: path) }
 
     // MARK: 查询和命令
 

@@ -21,6 +21,11 @@ struct SettingsView: View {
         .frame(width: 680, height: 560)
         .tint(Palette.accent)
         .task { await model.load(); await service.refresh() }
+        .safeAreaInset(edge: .top) {
+            if privileged.request == nil, let note = privileged.completedNote {
+                CompletedBar(text: note) { privileged.dismissCompletedNote() } // 提权操作成功后自动关了结果框
+            }
+        }
         .sheet(isPresented: Binding(get: { privileged.request?.host == .settings },
                                     set: { if !$0, privileged.phase != .running { Task { await privileged.userClosed() } } })) {
             PrivilegedSheet(session: privileged)
@@ -175,40 +180,6 @@ struct SettingsView: View {
                 CardRow(alignment: .top) {
                     RowLabel(title: L10n.resolverLockTitle, bold: true)
                     status(model.resolverLockText, tone: model.resolverLockWarn ? .attention : nil)
-                }
-            }
-            CardSection(L10n.claudeCodeTitle, icon: "terminal") {
-                CardRow { status(model.claudeCodeText, tone: model.claudeCodeWarn ? .attention : nil, leading: true) }
-                if model.claudeCodeSwitchShown { // v0.68：第四道是开关、默认关；两个方向都要本人授权（B0：应用里点了先弹确认框，再经系统密码框执行）
-                    RowSeparator()
-                    CardRow {
-                        Text(model.claudeCodeConsequenceText)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineSpacing(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    RowSeparator()
-                    CardRow {
-                        Button(L10n.claudeCodeTurnOn) { Task { await model.userTappedPrivileged(.claudeProxy(on: true)) } }
-                            .buttonStyle(SecondaryButtonStyle(compact: true))
-                        if !model.claudeProxyState.testMode { // v0.75：管本机所有 Claude Code（写托管设置）；开发版安装没有
-                            Button(L10n.claudeCodeTurnAll) { Task { await model.userTappedPrivileged(.claudeProxy(on: true, all: true)) } }
-                                .buttonStyle(SecondaryButtonStyle(compact: true))
-                        }
-                        Button(L10n.claudeCodeTurnOff) { Task { await model.userTappedPrivileged(.claudeProxy(on: false)) } }
-                            .buttonStyle(SecondaryButtonStyle(compact: true))
-                        Spacer()
-                    }
-                    ForEach(model.claudeCodeCommands, id: \.command) { c in
-                        RowSeparator()
-                        CardRow {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(c.label).font(.caption).foregroundStyle(.secondary)
-                                CodeBlock(text: c.command)
-                            }
-                        }
-                    }
                 }
             }
             if model.returnBlockText != nil || model.prepareText != nil {

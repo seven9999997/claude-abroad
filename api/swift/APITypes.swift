@@ -88,28 +88,6 @@ public struct BuildinfoInfo: Codable, Sendable {
     }
 }
 
-public struct ClaudecfgConflict: Codable, Sendable {
-    public var file: String
-    public var `var`: String
-    enum CodingKeys: String, CodingKey {
-        case file = "file"
-        case `var` = "var"
-    }
-}
-
-public struct ClaudecfgStatus: Codable, Sendable {
-    public var written: Bool
-    public var effective: Bool
-    public var problem: String?
-    public var conflicts: [ClaudecfgConflict]?
-    enum CodingKeys: String, CodingKey {
-        case written = "written"
-        case effective = "effective"
-        case problem = "problem"
-        case conflicts = "conflicts"
-    }
-}
-
 public struct ClaudedomainsEntry: Codable, Sendable {
     public var domain: String
     public var count: Int64
@@ -274,97 +252,6 @@ public struct DaemonClaudeDomainsView: Codable, Sendable {
     }
 }
 
-public struct DaemonClaudeProxyChange: Codable, Sendable {
-    public var target: Bool
-    public var ok: Bool
-    public var notes: [String]?
-    public var conflicts: [ClaudecfgConflict]?
-    enum CodingKeys: String, CodingKey {
-        case target = "target"
-        case ok = "ok"
-        case notes = "notes"
-        case conflicts = "conflicts"
-    }
-}
-
-public struct DaemonClaudeProxyConn: Codable, Sendable {
-    public var at: String
-    public var app: String
-    public var claude: Bool
-    public var host: String?
-    public var action: String
-    public var exit: String?
-    public var ok: Bool
-    enum CodingKeys: String, CodingKey {
-        case at = "at"
-        case app = "app"
-        case claude = "claude"
-        case host = "host"
-        case action = "action"
-        case exit = "exit"
-        case ok = "ok"
-    }
-}
-
-public struct DaemonClaudeProxySetting: Codable, Sendable {
-    public var enabled: Bool
-    public var managed: Bool?
-    enum CodingKeys: String, CodingKey {
-        case enabled = "enabled"
-        case managed = "managed"
-    }
-}
-
-public struct DaemonClaudeProxyStatus: Codable, Sendable {
-    public var enabled: Bool
-    public var managed: Bool?
-    public var testMode: Bool?
-    public var leftover: Bool?
-    public var settings: ClaudecfgStatus?
-    public var listening: Bool
-    public var port: Int64?
-    public var listenError: String?
-    public var effective: Bool
-    public var accepted: Int64?
-    public var refused: Int64?
-    public var recent: [DaemonClaudeProxyConn]?
-    enum CodingKeys: String, CodingKey {
-        case enabled = "enabled"
-        case managed = "managed"
-        case testMode = "test_mode"
-        case leftover = "leftover"
-        case settings = "settings"
-        case listening = "listening"
-        case port = "port"
-        case listenError = "listen_error"
-        case effective = "effective"
-        case accepted = "accepted"
-        case refused = "refused"
-        case recent = "recent"
-    }
-}
-
-public struct DaemonClaudeProxyView: Codable, Sendable {
-    public var available: Bool
-    public var enabled: Bool
-    public var managed: Bool?
-    public var testMode: Bool?
-    public var leftover: Bool?
-    public var note: String?
-    public var notes: [String]?
-    public var status: DaemonClaudeProxyStatus?
-    enum CodingKeys: String, CodingKey {
-        case available = "available"
-        case enabled = "enabled"
-        case managed = "managed"
-        case testMode = "test_mode"
-        case leftover = "leftover"
-        case note = "note"
-        case notes = "notes"
-        case status = "status"
-    }
-}
-
 public struct DaemonConfirmNeeded: Codable, Sendable {
     public var error: String
     public var code: String
@@ -373,7 +260,6 @@ public struct DaemonConfirmNeeded: Codable, Sendable {
     public var preview: ClaudeprocPreview
     public var region: DaemonRegionChange?
     public var returnBlock: Bool?
-    public var claudeProxy: DaemonRestoreClaudeProxy?
     enum CodingKeys: String, CodingKey {
         case error = "error"
         case code = "code"
@@ -382,7 +268,6 @@ public struct DaemonConfirmNeeded: Codable, Sendable {
         case preview = "preview"
         case region = "region"
         case returnBlock = "return_block"
-        case claudeProxy = "claude_proxy"
     }
 }
 
@@ -862,19 +747,6 @@ public struct DaemonRegionStatus: Codable, Sendable {
     }
 }
 
-public struct DaemonRestoreClaudeProxy: Codable, Sendable {
-    public var current: Bool
-    public var target: Bool
-    public var testMode: Bool
-    public var conflicts: [ClaudecfgConflict]?
-    enum CodingKeys: String, CodingKey {
-        case current = "current"
-        case target = "target"
-        case testMode = "test_mode"
-        case conflicts = "conflicts"
-    }
-}
-
 public struct DaemonRestorePreviewView: Codable, Sendable {
     public var processes: [ClaudeprocTarget]?
     public var unverified: [ClaudeprocTarget]?
@@ -882,7 +754,6 @@ public struct DaemonRestorePreviewView: Codable, Sendable {
     public var notice: String?
     public var browsers: [ClaudeprocTarget]?
     public var browserNote: String?
-    public var claudeProxy: DaemonRestoreClaudeProxy?
     public var note: String?
     enum CodingKeys: String, CodingKey {
         case processes = "processes"
@@ -891,7 +762,6 @@ public struct DaemonRestorePreviewView: Codable, Sendable {
         case notice = "notice"
         case browsers = "browsers"
         case browserNote = "browser_note"
-        case claudeProxy = "claude_proxy"
         case note = "note"
     }
 }
@@ -899,11 +769,9 @@ public struct DaemonRestorePreviewView: Codable, Sendable {
 public struct DaemonRestoreRequest: Codable, Sendable {
     public var confirm: String?
     public var killBrowsers: Bool?
-    public var claudeProxy: Bool?
     enum CodingKeys: String, CodingKey {
         case confirm = "confirm"
         case killBrowsers = "kill_browsers"
-        case claudeProxy = "claude_proxy"
     }
 }
 
@@ -1000,10 +868,8 @@ public struct DaemonStatus: Codable, Sendable {
     public var vmManager: VmmgrStatus?
     public var borrow: DaemonBorrowView?
     public var resolverLock: ResolverlockStatus?
-    public var claudeCode: DaemonClaudeProxyStatus?
     public var integrity: IntegrityResult?
     public var browsersLeft: [String]?
-    public var claudeProxyChange: DaemonClaudeProxyChange?
     public var launchControl: Bool?
     public var prepare: DaemonPrepareStatus?
     public var returnBlock: DaemonReturnBlockStatus?
@@ -1036,10 +902,8 @@ public struct DaemonStatus: Codable, Sendable {
         case vmManager = "vm_manager"
         case borrow = "borrow"
         case resolverLock = "resolver_lock"
-        case claudeCode = "claude_code"
         case integrity = "integrity"
         case browsersLeft = "browsers_left"
-        case claudeProxyChange = "claude_proxy_change"
         case launchControl = "launch_control"
         case prepare = "prepare"
         case returnBlock = "return_block"

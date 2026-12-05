@@ -1,7 +1,6 @@
 package claudecfg
 
 import (
-	"go/ast"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,15 +33,6 @@ func TestSettingsSource(t *testing.T) {
 		n++
 		rel, _ := filepath.Rel(root, p)
 		af := srccheck.Parse(t, p)
-		// 本机代理端口的地址只在真实模式入口设置（假系统模式、开发工具默认不监听固定端口）
-		ast.Inspect(af, func(n ast.Node) bool {
-			if kv, ok := n.(*ast.KeyValueExpr); ok {
-				if k, ok := kv.Key.(*ast.Ident); ok && k.Name == "ClaudeProxyAddr" && rel != allow {
-					t.Errorf("%s 设置了 ClaudeProxyAddr（只允许 %s）", rel, allow)
-				}
-			}
-			return true
-		})
 		for _, s := range srccheck.StringLits(af) {
 			if strings.Contains(s, "Application Support/ClaudeCode") && rel != allow {
 				t.Errorf("%s 里出现了真实的托管设置路径（只允许 %s）", rel, allow)
