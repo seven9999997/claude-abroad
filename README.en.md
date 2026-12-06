@@ -4,7 +4,7 @@
 
 **No second computer, no VM desktop, no fingerprint browser — send your whole Mac abroad.**
 
-[![Release](https://img.shields.io/github/v/release/seven9999997/claude-abroad?include_prereleases&label=release)](https://github.com/seven9999997/claude-abroad/releases/latest) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-black) ![Windows](https://img.shields.io/badge/Windows-in%20development-lightgrey)
+[![Release](https://img.shields.io/github/v/release/seven9999997/claude-abroad?include_prereleases&label=release)](https://github.com/seven9999997/claude-abroad/releases) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-black) ![Windows](https://img.shields.io/badge/Windows-in%20development-lightgrey)
 
 [简体中文](README.md) | English | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md)
 
@@ -94,7 +94,7 @@ Want to hear about new versions? Hit ⭐ Star, or Watch → Custom → Releases.
 
 Requires a Mac with Apple Silicon (M-series) running macOS 14 or later.
 
-1. Download `ClaudeAbroad-0.5-macos-arm64.zip` from [Releases](https://github.com/seven9999997/claude-abroad/releases/latest), unzip it and drag `ClaudeAbroad.app` into Applications.
+1. Download `ClaudeAbroad-0.5-macos-arm64.zip` from [Releases](https://github.com/seven9999997/claude-abroad/releases), unzip it and drag `ClaudeAbroad.app` into Applications.
 2. First launch: the app is signed with a self-signed certificate and is not notarized by Apple, so macOS will say it cannot verify the developer. Go to System Settings → Privacy & Security and click "Open Anyway", or run `xattr -dr com.apple.quarantine /Applications/ClaudeAbroad.app` in Terminal and open it again.
 3. Follow the prompt and click "安装后台服务…" (Install background service), then enter your administrator password once in the system dialog.
 4. On the main proxy page, import a subscription or node; once the check passes, click Enable.

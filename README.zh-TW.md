@@ -4,7 +4,7 @@
 
 **不換電腦、不開虛擬桌面、不裝指紋瀏覽器 —— 讓整台 Mac 一起出國。**
 
-[![Release](https://img.shields.io/github/v/release/seven9999997/claude-abroad?include_prereleases&label=release)](https://github.com/seven9999997/claude-abroad/releases/latest) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-black) ![Windows](https://img.shields.io/badge/Windows-開發中-lightgrey)
+[![Release](https://img.shields.io/github/v/release/seven9999997/claude-abroad?include_prereleases&label=release)](https://github.com/seven9999997/claude-abroad/releases) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-black) ![Windows](https://img.shields.io/badge/Windows-開發中-lightgrey)
 
 [简体中文](README.md) | [English](README.en.md) | 繁體中文 | [日本語](README.ja.md)
 
@@ -94,7 +94,7 @@ SwiftUI 寫的 `Claude 出国.app`，選單列常駐，狀態一眼看清。啟�
 
 需要 macOS 14 以上、Apple Silicon（M 系列晶片）的 Mac。
 
-1. 到 [Releases](https://github.com/seven9999997/claude-abroad/releases/latest) 下載 `ClaudeAbroad-0.5-macos-arm64.zip`，解壓縮，把 `ClaudeAbroad.app` 拖進「應用程式」。
+1. 到 [Releases](https://github.com/seven9999997/claude-abroad/releases) 下載 `ClaudeAbroad-0.5-macos-arm64.zip`，解壓縮，把 `ClaudeAbroad.app` 拖進「應用程式」。
 2. 第一次打開：應用程式用的是自簽名憑證、沒有經過 Apple 公證，macOS 會提示無法驗證開發者。到「系統設定 → 隱私權與安全性」點「強制打開」；或者在終端機執行 `xattr -dr com.apple.quarantine /Applications/ClaudeAbroad.app` 後再打開。
 3. 依應用程式的提示點「安裝背景服務…」，在系統密碼框裡輸入一次管理員密碼。
 4. 到「主代理」頁匯入訂閱或節點，檢查通過後點「啟用」。

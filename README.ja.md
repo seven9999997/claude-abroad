@@ -4,7 +4,7 @@
 
 **パソコンを替えず、仮想デスクトップも指紋ブラウザもいらない —— Mac をまるごと海外へ。**
 
-[![Release](https://img.shields.io/github/v/release/seven9999997/claude-abroad?include_prereleases&label=release)](https://github.com/seven9999997/claude-abroad/releases/latest) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-black) ![Windows](https://img.shields.io/badge/Windows-開発中-lightgrey)
+[![Release](https://img.shields.io/github/v/release/seven9999997/claude-abroad?include_prereleases&label=release)](https://github.com/seven9999997/claude-abroad/releases) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-black) ![Windows](https://img.shields.io/badge/Windows-開発中-lightgrey)
 
 [简体中文](README.md) | [English](README.en.md) | [繁體中文](README.zh-TW.md) | 日本語
 
@@ -94,7 +94,7 @@ SwiftUI 製の `Claude 出国.app` がメニューバーに常駐し、状態が
 
 Apple Silicon（M シリーズ）搭載、macOS 14 以降の Mac が必要です。
 
-1. [Releases](https://github.com/seven9999997/claude-abroad/releases/latest) から `ClaudeAbroad-0.5-macos-arm64.zip` をダウンロードして展開し、`ClaudeAbroad.app` を「アプリケーション」にドラッグします。
+1. [Releases](https://github.com/seven9999997/claude-abroad/releases) から `ClaudeAbroad-0.5-macos-arm64.zip` をダウンロードして展開し、`ClaudeAbroad.app` を「アプリケーション」にドラッグします。
 2. 初回起動：アプリは自己署名証明書で署名されており Apple の公証を受けていないため、「開発元を検証できません」と表示されます。「システム設定 → プライバシーとセキュリティ」で「このまま開く」をクリックするか、ターミナルで `xattr -dr com.apple.quarantine /Applications/ClaudeAbroad.app` を実行してから開いてください。
 3. アプリの案内に従って「安装后台服务…」（バックグラウンドサービスのインストール）をクリックし、システムのパスワードダイアログで管理者パスワードを 1 回入力します。
 4. メインプロキシのページでサブスクリプションかノードを取り込み、チェックが通ったら「有効化」をクリックします。
