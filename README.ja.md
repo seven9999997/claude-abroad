@@ -4,14 +4,14 @@
 
 **パソコンを替えず、仮想デスクトップも指紋ブラウザもいらない —— Mac をまるごと海外へ。**
 
-[![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-black) ![Windows](https://img.shields.io/badge/Windows-開発中-lightgrey)
+[![Release](https://img.shields.io/github/v/release/seven9999997/claude-abroad?include_prereleases&label=release)](https://github.com/seven9999997/claude-abroad/releases/latest) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-black) ![Windows](https://img.shields.io/badge/Windows-開発中-lightgrey)
 
 [简体中文](README.md) | [English](README.en.md) | [繁體中文](README.zh-TW.md) | 日本語
 
 </div>
 
 > [!WARNING]
-> **開発中で、インストールできるリリースはまだありません。** 以下は設計上の目標です。何が完成していて何が進行中かは[プロジェクトの状況](#プロジェクトの状況)を見てください。
+> **プレビュー版 0.5 を公開しました**（[ダウンロード](#インストール)）。実機での調整中のため不具合があるかもしれません。見つけたら Issue でお知らせください。何が完成していて何が進行中かは[プロジェクトの状況](#プロジェクトの状況)を見てください。
 
 ## Anthropic にはもううんざり
 
@@ -85,10 +85,21 @@ SwiftUI 製の `Claude 出国.app` がメニューバーに常駐し、状態が
 
 | プラットフォーム | 進捗 |
 |---|---|
-| **macOS 14+（Apple Silicon）** | 主要部分は完成：仮想マシン、データプレーン、pf ファイアウォールルール、メインプロキシ、出口チェック、分流出口、17 項目の環境チェック、ネイティブアプリ（アプリ内でのバックグラウンドサービスのインストール・アップグレード・アンインストールを含む）、複数アカウント、caibao 経路。ユニットテストと仮想マシン内のエンドツーエンドテストを通過済み。いまは実機で有効化の流れを調整中です。 |
+| **macOS 14+（Apple Silicon）** | 主要部分は完成：仮想マシン、データプレーン、pf ファイアウォールルール、メインプロキシ、出口チェック、分流出口、17 項目の環境チェック、ネイティブアプリ（アプリ内でのバックグラウンドサービスのインストール・アップグレード・アンインストールを含む）、複数アカウント、caibao 経路。ユニットテストと仮想マシン内のエンドツーエンドテストを通過済み。プレビュー版 0.5 を公開済みで、いまは実機で有効化の流れを調整中です。 |
 | **Windows 10/11 x64** | 着手済みで、すべてのコードは Windows 向けにビルドできます。macOS 版を仕上げるまで一時停止中です。 |
 
-いち早く使いたい方は ⭐ Star でリリースをフォローしてください。
+新しいバージョンを知りたい方は ⭐ Star、または Watch → Custom → Releases をどうぞ。
+
+## インストール
+
+Apple Silicon（M シリーズ）搭載、macOS 14 以降の Mac が必要です。
+
+1. [Releases](https://github.com/seven9999997/claude-abroad/releases/latest) から `ClaudeAbroad-0.5-macos-arm64.zip` をダウンロードして展開し、`ClaudeAbroad.app` を「アプリケーション」にドラッグします。
+2. 初回起動：アプリは自己署名証明書で署名されており Apple の公証を受けていないため、「開発元を検証できません」と表示されます。「システム設定 → プライバシーとセキュリティ」で「このまま開く」をクリックするか、ターミナルで `xattr -dr com.apple.quarantine /Applications/ClaudeAbroad.app` を実行してから開いてください。
+3. アプリの案内に従って「安装后台服务…」（バックグラウンドサービスのインストール）をクリックし、システムのパスワードダイアログで管理者パスワードを 1 回入力します。
+4. メインプロキシのページでサブスクリプションかノードを取り込み、チェックが通ったら「有効化」をクリックします。
+
+「厳格管理」は既定でオフです。オフのあいだは、有効化していなければ普段の Claude の利用に影響しません。やめるときは、アプリでバックグラウンドサービスをアンインストールしてから、アプリをゴミ箱に入れてください。アプリの画面はいまのところ中国語です。
 
 ## 用意するのは 1 つだけ
 

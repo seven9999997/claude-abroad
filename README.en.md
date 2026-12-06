@@ -4,14 +4,14 @@
 
 **No second computer, no VM desktop, no fingerprint browser — send your whole Mac abroad.**
 
-[![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-black) ![Windows](https://img.shields.io/badge/Windows-in%20development-lightgrey)
+[![Release](https://img.shields.io/github/v/release/seven9999997/claude-abroad?include_prereleases&label=release)](https://github.com/seven9999997/claude-abroad/releases/latest) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-black) ![Windows](https://img.shields.io/badge/Windows-in%20development-lightgrey)
 
 [简体中文](README.md) | English | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md)
 
 </div>
 
 > [!WARNING]
-> **In development. There is no installable release yet.** What follows describes the design goals; see [Project status](#project-status) for what is done and what is still on the way.
+> **Preview release 0.5 is out** ([download](#install)). It is still being tested on real Macs and may have rough edges; please open an Issue if you hit one. See [Project status](#project-status) for what is done and what is still on the way.
 
 ## Fed up with Anthropic
 
@@ -85,10 +85,21 @@ Printers, NAS and the router admin page are allowed by default; turn it off if y
 
 | Platform | Progress |
 |---|---|
-| **macOS 14+ (Apple Silicon)** | Core is done: VM, data plane, pf firewall rules, main proxy, exit checks, split exits, the 17-point environment check, the native app (including installing, upgrading and uninstalling the background service from the app), multiple accounts and the caibao route, covered by unit tests and end-to-end tests in the VM. Now testing the enable flow on a real Mac. |
+| **macOS 14+ (Apple Silicon)** | Core is done: VM, data plane, pf firewall rules, main proxy, exit checks, split exits, the 17-point environment check, the native app (including installing, upgrading and uninstalling the background service from the app), multiple accounts and the caibao route, covered by unit tests and end-to-end tests in the VM. Preview release 0.5 is out; now testing the enable flow on a real Mac. |
 | **Windows 10/11 x64** | Started; all code builds for Windows. On hold until the macOS version is finished. |
 
-Want it as soon as it ships? Hit ⭐ Star to follow releases.
+Want to hear about new versions? Hit ⭐ Star, or Watch → Custom → Releases.
+
+## Install
+
+Requires a Mac with Apple Silicon (M-series) running macOS 14 or later.
+
+1. Download `ClaudeAbroad-0.5-macos-arm64.zip` from [Releases](https://github.com/seven9999997/claude-abroad/releases/latest), unzip it and drag `ClaudeAbroad.app` into Applications.
+2. First launch: the app is signed with a self-signed certificate and is not notarized by Apple, so macOS will say it cannot verify the developer. Go to System Settings → Privacy & Security and click "Open Anyway", or run `xattr -dr com.apple.quarantine /Applications/ClaudeAbroad.app` in Terminal and open it again.
+3. Follow the prompt and click "安装后台服务…" (Install background service), then enter your administrator password once in the system dialog.
+4. On the main proxy page, import a subscription or node; once the check passes, click Enable.
+
+"Strict control" is off by default: while it is off, Claude Abroad does not affect your normal use of Claude when it is not enabled. To remove it: uninstall the background service from the app, then move the app to the Trash. The app's interface is currently in Chinese.
 
 ## The only thing you need
 
