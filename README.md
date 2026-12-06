@@ -58,7 +58,7 @@ OpenVPN、WireGuard、其他订阅都可以装进虚拟机，只给指定的应�
 每个账号一个数据目录（`CLAUDE_CONFIG_DIR`），登录、设置、历史互不影响，可以同时开着用。应用里一键新建、在终端中打开；命令行是 `abroad cc-account`。
 
 **🛰️ caibao 线路（可选）**
-有自己的 caibao 中转（VPS）的话，安装时可以把客户端一起装上，再对某个账号打开"经 caibao 联网"：这个账号就固定经你的 VPS 出去，Claude 出国启用与否都一样。只改那个账号目录里的 `settings.json`，Claude 的其他配置一概不动。
+有自己的 caibao 中转（VPS）的话，安装时可以把客户端一起装上，再对某个账号打开"经 caibao 联网"：这个账号就固定经你的 VPS 出去，Claude 出国启用与否都一样。只改那个账号目录里的 `settings.json`，Claude 的其他配置一概不动。服务端（relay）的代码也在本仓库，部署到自己的 VPS 上的步骤见 [caibao/README.md](caibao/README.md)。
 
 **🕐 时区和语言跟着出口走**
 出口检查通过后，Mac 的时区和语言一起切到出口所在地；回国时还原成原来的样子。而且地区是锁定的，节点 IP 漂移不会悄悄改你的时区。
@@ -126,6 +126,7 @@ GOOS=windows GOARCH=amd64 go build ./...  # Windows
 | 它是怎么工作的、复用了哪些代码 | [项目介绍](docs/introduction.md) |
 | 完整设计、里程碑、待验证的风险 | [技术方案](docs/design.md) |
 | Windows 的做法 | [Windows 方案](docs/design-windows.md) |
+| 自己部署 caibao 线路的服务端 | [caibao 线路](caibao/README.md) |
 | 做到哪了 | [进度单](docs/PROGRESS.md) |
 
 ## 交流与反馈

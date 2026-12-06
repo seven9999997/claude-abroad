@@ -58,7 +58,7 @@ OpenVPN, WireGuard and other subscriptions can be installed in the VM and used o
 Each account gets its own data directory (`CLAUDE_CONFIG_DIR`), so logins, settings and history stay separate and can run side by side. Create one and open it in Terminal from the app, or use `abroad cc-account` on the command line.
 
 **🛰️ caibao route (optional)**
-If you run your own caibao relay on a VPS, the installer can set up its client too. Then turn on "Connect via caibao" for an account: that account always goes out through your VPS, whether or not Claude Abroad is enabled. Only that account's `settings.json` is changed; nothing else in your Claude setup is touched.
+If you run your own caibao relay on a VPS, the installer can set up its client too. Then turn on "Connect via caibao" for an account: that account always goes out through your VPS, whether or not Claude Abroad is enabled. Only that account's `settings.json` is changed; nothing else in your Claude setup is touched. The server side (relay) lives in this repo too; see [caibao/README.md](caibao/README.md) (Chinese) for deploying it on your own VPS.
 
 **🕐 Time zone and language follow the exit**
 Once the exit check passes, the Mac's time zone and language switch to the exit's location, and are restored when you come back. The region is locked, too: node IP drift won't quietly change your time zone.
@@ -126,6 +126,7 @@ Tests that need root, touch the real network or change system state are behind t
 | How it works and what code it reuses | [Introduction](docs/introduction.md) |
 | Full design, milestones, open risks | [Design](docs/design.md) |
 | The Windows approach | [Windows design](docs/design-windows.md) |
+| Deploying the caibao server yourself | [caibao route](caibao/README.md) |
 | Where things stand | [Progress](docs/PROGRESS.md) |
 
 ## Community and feedback

@@ -46,6 +46,7 @@ go build ./...                          # 编译
 go vet ./...
 go test ./internal/...                  # 单元测试
 GOOS=linux GOARCH=arm64 go build ./...  # 虚拟机里的部分
+(cd caibao && go vet ./... && go test ./...)  # caibao 线路（独立模块，根目录的 ./... 不含它）
 ```
 
 - 新代码都要有单元测试。需要 root、要碰真实网络或改系统状态的测试放在 `//go:build integration` 标签下，**会话里不跑**。

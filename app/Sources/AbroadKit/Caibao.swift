@@ -1,9 +1,9 @@
-// caibao 线路（设计 10.5 v0.77；v0.78 起第四道就是它）：用户自己的项目 caibao_vps 的客户端。
+// caibao 线路（设计 10.5 v0.77；v0.78 起第四道就是它）：用户自己部署的 caibao 线路的客户端（代码在本仓库 caibao/）。
 // 本机装 caibao 命令和常驻的本地 Agent（127.0.0.1:7891），Agent 经 TLS 隧道连到用户 VPS 上的 relay，由 VPS 去连 Anthropic。
 // 账号上的“经 caibao 联网”把这个账号 settings.json 的代理指向 Agent（CCAccounts.setViaCaibao）；Claude 看到的是 VPS 的出口（用户认可）。
 //
 // 这里只做三件事：看装没装、Agent 在不在；校验用户填的连接信息；生成在终端里运行的安装脚本。
-// - 程序从用户自己的 VPS 下载（<下载地址>/install.sh，安装脚本按 SHA256SUMS 校验程序），caibao 的代码和程序都不进本仓库；
+// - 程序从用户自己的 VPS 下载（<下载地址>/install.sh，安装脚本按 SHA256SUMS 校验程序），caibao 的程序不打进应用（代码在本仓库 caibao/，服务端由用户自己部署）；
 // - 不带 --initenv、--dns：不改任何 Claude 的配置（默认账号的 settings.json、/etc/resolver 都不碰）；
 // - token 只交给 caibao 的安装脚本，由它存进 caibao 自己的 ~/.claude-proxy/caibao.json；Claude 出国不另存。
 //   脚本一运行就先删掉自己，token 不留在文件里，也不进 shell 历史。

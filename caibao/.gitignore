@@ -1,0 +1,5 @@
+*.exe
+dist/
+# 带密钥的客户端配置放在 ~/.claude-proxy（Windows 是 %USERPROFILE%\.claude-proxy），不进仓库
+config*.yaml
+caibao.json

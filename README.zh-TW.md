@@ -58,7 +58,7 @@ OpenVPN、WireGuard、其他訂閱都可以裝進虛擬機，只給指定的應�
 每個帳號一個資料目錄（`CLAUDE_CONFIG_DIR`），登入、設定、歷史互不影響，可以同時開著用。應用程式裡一鍵新增、在終端機中開啟；命令列是 `abroad cc-account`。
 
 **🛰️ caibao 線路（可選）**
-有自己的 caibao 中轉（VPS）的話，安裝時可以把用戶端一起裝上，再對某個帳號開啟「經 caibao 連網」：這個帳號就固定經你的 VPS 出去，Claude 出國啟用與否都一樣。只改那個帳號目錄裡的 `settings.json`，Claude 的其他設定一概不動。
+有自己的 caibao 中轉（VPS）的話，安裝時可以把用戶端一起裝上，再對某個帳號開啟「經 caibao 連網」：這個帳號就固定經你的 VPS 出去，Claude 出國啟用與否都一樣。只改那個帳號目錄裡的 `settings.json`，Claude 的其他設定一概不動。伺服器端（relay）的程式碼也在本倉庫，部署到自己的 VPS 上的步驟見 [caibao/README.md](caibao/README.md)（簡體中文）。
 
 **🕐 時區和語言跟著出口走**
 出口檢查通過後，Mac 的時區和語言一起切到出口所在地；回國時還原成原來的樣子。而且地區是鎖定的，節點 IP 漂移不會悄悄改你的時區。
@@ -126,6 +126,7 @@ GOOS=windows GOARCH=amd64 go build ./...  # Windows
 | 它是怎麼運作的、重用了哪些程式碼 | [專案介紹](docs/introduction.md) |
 | 完整設計、里程碑、待驗證的風險 | [技術方案](docs/design.md) |
 | Windows 的做法 | [Windows 方案](docs/design-windows.md) |
+| 自己部署 caibao 線路的伺服器端 | [caibao 線路](caibao/README.md) |
 | 做到哪了 | [進度單](docs/PROGRESS.md) |
 
 ## 交流與回饋
