@@ -4,6 +4,13 @@
 
 ## 当前状态
 
+- **2026-12-06 预览版 0.5 发布（不经顾问）**：
+  - 用 64a94a5 重新打正式版（`integrity-build.sh` → `payload.sh` → `app-bundle.sh --payload`，没放进“应用程序”），dirty=false、没有开发参数；包里扫过没有本机路径和个人信息。GitHub Release `v0.5`（预发布）：`ClaudeAbroad-0.5-macos-arm64.zip` 和 `.sha256`。
+  - README 四种语言：改成预览版已发布，加“安装”一节和 Release 徽章；链接指 Releases 列表（预发布版不算 latest）。
+  - caibao 搬进本仓库 `caibao/`（设计 v0.79，用户选“只搬线路需要的”）：客户端联网部分、relay、安装和发布脚本，新增 Mac 用的 build-server.sh、release-client.sh，`caibao/README.md` 写服务端部署。不搬 authserver、OAuth 转发、账号备份重置、设备快照和分析笔记。应用代码和界面文字没改。
+  - 验证：根目录 go build/vet；`caibao/` 的 vet（含 windows）、test、linux relay 编译；release-client.sh --build-only 实跑；隐私检查零命中。上传到 VPS 那一步没有真实 VPS，没测。
+  - 没在另一台干净的 Mac 上装过这个包；启用流程的真机联调照旧没有完整通过的记录。
+
 - **2026-12-03 调试阶段的改动（不经顾问）**：
   - v0.76a：`abroad cc-account run <名字>` 不带命令时执行记录的启动命令；v0.76b：首页和菜单栏多一份上海时间（系统时区不变）；v0.76c：经系统密码框执行的操作成功后自动关掉结果框、窗口顶上提示。
   - v0.76d：环境检测第 12 项（Claude 进程带代理变量）改为警告（用户：账号自己配的代理由用户决定，Claude 出国只提供出国的网卡、不改 Claude 的配置）。
