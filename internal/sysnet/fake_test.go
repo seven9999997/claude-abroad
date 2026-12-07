@@ -318,6 +318,9 @@ func TestExecRunnerReferences(t *testing.T) {
 		if d.IsDir() && (d.Name() == "third_party" || d.Name() == "testdata" || strings.HasPrefix(d.Name(), ".")) && p != root {
 			return filepath.SkipDir
 		}
+		if d.IsDir() && srccheck.NestedModule(root, p) { // 独立模块（例如 caibao/，v0.79a）
+			return filepath.SkipDir
+		}
 		if d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
 			return nil
 		}

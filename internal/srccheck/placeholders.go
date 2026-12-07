@@ -68,6 +68,9 @@ func WindowsOnlyFiles(t testing.TB, root string) []string {
 			case "third_party", "testdata", ".git", ".claude", "node_modules", "out":
 				return filepath.SkipDir
 			}
+			if NestedModule(root, p) {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		name := d.Name()

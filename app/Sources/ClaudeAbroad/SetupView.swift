@@ -121,7 +121,7 @@ struct SetupView: View {
                 stepHeader(L10n.setupMainProxyText)
                     .padding(.horizontal, 28)
                     .padding(.top, 26)
-                MainProxyPage(model: main, progress: L10n.borrowStep(status.borrowStep), onApplied: { Task { await setup.recheck() } })
+                MainProxyPage(model: main, progress: L10n.borrowStep(status.borrowStep), refreshKey: status.nodeRefreshKey, onApplied: { Task { await setup.recheck() } })
             }
         default:
             ScrollView {

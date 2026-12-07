@@ -30,6 +30,10 @@ func TestExecLauncherOnlyInRealEntry(t *testing.T) {
 			case "third_party", "out", ".git", ".claude", "testdata", "node_modules", ".build":
 				return filepath.SkipDir
 			}
+			// 自带 go.mod 的子目录（独立模块，例如 caibao/）不属于本模块（v0.79a）
+			if _, e := os.Stat(filepath.Join(p, "go.mod")); e == nil && p != root {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if !strings.HasSuffix(p, ".go") {

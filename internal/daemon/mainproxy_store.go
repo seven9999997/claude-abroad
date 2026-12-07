@@ -40,7 +40,8 @@ type MainProxyNodeView struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Type string `json:"type"`
-	// UDP 是这个节点最近一次出口检查得到的 UDP 是否可用（补齐二：available、unavailable、unknown）；只在来源列表里给。
+	// UDP 是这个节点的 UDP（只在来源列表里给）：available、unavailable（最近一次实测）；not_carried（节点本身不转 UDP，
+	// 一定被拦截）；untested（转 UDP、还没测出结论）。补齐二起有这个字段，v0.79a 加后两种、不再给 unknown。
 	UDP string `json:"udp,omitempty"`
 }
 

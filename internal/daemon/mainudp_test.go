@@ -8,6 +8,7 @@ import (
 
 	"claude-abroad/internal/exitcheck"
 	"claude-abroad/internal/exitconf"
+	"claude-abroad/internal/managedproxy"
 )
 
 func udpReport(udp exitcheck.Result, cause exitcheck.Cause, https exitcheck.Result) exitcheck.Report {
@@ -51,8 +52,12 @@ func TestMainUDPRecording(t *testing.T) {
 	if st := status(t, d); st.MainUDP != exitcheck.UDPAvailable {
 		t.Fatalf("状态里的结果：%q", st.MainUDP)
 	}
-	if d.nodeUDP("n1") != exitcheck.UDPUnavailable || d.nodeUDP("n2") != exitcheck.UDPAvailable || d.nodeUDP("n3") != exitcheck.UDPUnknown {
-		t.Fatal("每个节点最近一次的结果")
+	udpNode := func(id string) managedproxy.Node { return managedproxy.Node{ID: id, Type: "ss", UDP: true} }
+	if d.nodeUDP(udpNode("n1")) != exitcheck.UDPUnavailable || d.nodeUDP(udpNode("n2")) != exitcheck.UDPAvailable || d.nodeUDP(udpNode("n3")) != NodeUDPUntested {
+		t.Fatal("每个节点最近一次的结果（没测过的是 untested）")
+	}
+	if d.nodeUDP(managedproxy.Node{ID: "n2", Type: "ss"}) != NodeUDPNotCarried {
+		t.Fatal("节点本身不转 UDP 时不看实测，直接 not_carried")
 	}
 	if d.mainUDPState() != exitcheck.UDPAvailable {
 		t.Fatal("当前节点可用")
@@ -61,33 +66,46 @@ func TestMainUDPRecording(t *testing.T) {
 	if d.mainUDPState() != exitcheck.UDPUnknown {
 		t.Fatal("出口本身不通：还不知道")
 	}
+	if d.nodeUDP(udpNode("n2")) != NodeUDPUntested {
+		t.Fatal("节点列表里，最近一次没测出结论时是 untested")
+	}
 }
 
-// 补齐二验收 b：来源列表里每个节点带最近一次的 UDP 结果；节点地址不出现。
+// 补齐二验收 b、v0.79a：来源列表里每个节点带 UDP——测过的给实测结果；转 UDP 没测过的 untested（hysteria2 不写 udp 也
+// 算转）；不转 UDP 的（没声明、http）not_carried，测过也不变。节点地址不出现。
+const udpNodesYAML = `proxies:
+  - {name: exit, type: ss, server: 8.8.4.20, port: 54321, cipher: aes-128-gcm, password: PWDMARK1, udp: true}
+  - {name: hy2, type: hysteria2, server: hymark.example.com, port: 443, password: PWDMARK2}
+  - {name: noudp, type: ss, server: 8.8.4.21, port: 8389, cipher: aes-128-gcm, password: PWDMARK3}
+  - {name: web, type: http, server: webmark.example.com, port: 8080, udp: true}
+`
+
 func TestMainUDPInSourceList(t *testing.T) {
 	m := newMainEnv(t, false)
-	m.addYAML(t, "本地", mainNodesYAML)
-	id := m.nodeID(t, "relay")
-	m.d.setPushedMain(id)
+	m.addYAML(t, "本地", udpNodesYAML)
+	m.d.setPushedMain(m.nodeID(t, "exit"))
 	m.d.recordMainReport(udpReport(exitcheck.Fail, exitcheck.CauseUnexpectedReply, exitcheck.Pass))
+	m.d.setPushedMain(m.nodeID(t, "noudp"))
+	m.d.recordMainReport(udpReport(exitcheck.Pass, exitcheck.CauseOK, exitcheck.Pass)) // 不转 UDP 的节点测出什么都不改它的标记
 	_, b := call(t, m.d, "GET", "/v1/main-proxy/sources", nil)
 	var vs []MainProxySourceView
 	if json.Unmarshal(b, &vs) != nil || len(vs) == 0 {
 		t.Fatalf("%s", b)
 	}
-	seen := 0
+	want := map[string]string{"exit": exitcheck.UDPUnavailable, "hy2": NodeUDPUntested, "noudp": NodeUDPNotCarried, "web": NodeUDPNotCarried}
+	got := map[string]string{}
 	for _, n := range vs[0].Nodes {
-		want := exitcheck.UDPUnknown
-		if n.ID == id {
-			want = exitcheck.UDPUnavailable
-		}
-		if n.UDP != want {
-			t.Fatalf("%s 的 UDP：%q，应为 %q", n.Name, n.UDP, want)
-		}
-		seen++
+		got[n.Name] = n.UDP
 	}
-	if seen == 0 || strings.Contains(string(b), "relay.example.com") {
-		t.Fatalf("节点列表：%s", b)
+	for name, w := range want {
+		if got[name] != w {
+			t.Errorf("%s 的 UDP：%q，应为 %q（全部：%v）", name, got[name], w, got)
+		}
+	}
+	for _, mk := range []string{"PWDMARK", "hymark", "webmark", "8.8.4.2"} {
+		if strings.Contains(string(b), mk) {
+			t.Fatalf("节点列表里出现了 %s：%s", mk, b)
+		}
 	}
 }
 

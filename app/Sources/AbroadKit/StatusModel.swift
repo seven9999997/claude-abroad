@@ -110,6 +110,11 @@ public final class StatusModel: ObservableObject {
     @Published public private(set) var status: DaemonStatus?
     /// 借用虚拟机的进度（v0.70）：事件推送触发刷新状态，状态里的 borrow.step 就是进度；没在借用时为 nil。
     public var borrowStep: String? { status?.borrow?.step }
+    /// 主代理页据此重新拉节点列表（v0.79a）：状态、当前节点的 UDP 实测结果、是否在借用虚拟机，任何一个变了，节点的 UDP
+    /// 都可能有了新结果（启用后的复查、应用或检查主代理结束）。
+    public var nodeRefreshKey: String {
+        [status?.state ?? "", status?.mainUdp ?? "", borrowStep == nil ? "idle" : "borrowing"].joined(separator: "|")
+    }
     @Published public private(set) var reachable = false
     @Published public private(set) var connection: ConnectionError?
     @Published public private(set) var busy = false

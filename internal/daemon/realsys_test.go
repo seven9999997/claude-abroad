@@ -447,6 +447,10 @@ func TestProductionRunners(t *testing.T) {
 			if path != filepath.Join("..", "..") && (de.Name() == "third_party" || de.Name() == "out" || strings.HasPrefix(de.Name(), ".")) {
 				return filepath.SkipDir
 			}
+			// 自带 go.mod 的子目录（独立模块，例如 caibao/）不属于本模块（v0.79a）
+			if _, e := os.Stat(filepath.Join(path, "go.mod")); e == nil && path != filepath.Join("..", "..") {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {

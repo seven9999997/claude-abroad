@@ -594,6 +594,9 @@ public enum L10n {
         switch state {
         case "available": return "UDP 可用"
         case "unavailable": return "UDP 不可用"
+        // v0.79a：节点列表的两个补充取值（状态里的 main_udp 没有）
+        case "not_carried": return "UDP 会被拦截（节点不支持）"
+        case "untested": return "UDP 待测（启用后自动测）"
         default: return "UDP 还不知道"
         }
     }

@@ -247,6 +247,11 @@ func TestVMRuntimeUDP(t *testing.T) {
 		{"链：每跳都 udp", "proxies:\n - {name: hop, type: socks5, server: 9.9.9.1, port: 1080, udp: true}\n" + ssUDP, []string{"hop", "exit"}, VMOptions{}, true},
 		{"链：中转没声明 udp", "proxies:\n - {name: hop, type: socks5, server: 9.9.9.1, port: 1080}\n" + ssUDP, []string{"hop", "exit"}, VMOptions{}, false},
 		{"链：中转是 http", "proxies:\n - {name: hop, type: http, server: 9.9.9.1, port: 8080, udp: true}\n" + ssUDP, []string{"hop", "exit"}, VMOptions{}, false},
+		// v0.79a：mihomo 里 hysteria、hysteria2、tuic 写死转 UDP，订阅里不写 udp 也算；ssh 写死不转。
+		{"hysteria2 没写 udp", "proxies:\n - {name: exit, type: hysteria2, server: 8.8.4.20, port: 443, password: p}\n", nil, VMOptions{}, true},
+		{"tuic 没写 udp", "proxies:\n - {name: exit, type: tuic, server: 8.8.4.20, port: 443, uuid: 00000000-0000-0000-0000-000000000001, password: p}\n", nil, VMOptions{}, true},
+		{"链：中转是 hysteria2、出口声明 udp", "proxies:\n - {name: hop, type: hysteria2, server: 9.9.9.1, port: 443, password: p}\n" + ssUDP, []string{"hop", "exit"}, VMOptions{}, true},
+		{"链：中转是 hysteria2、出口没声明 udp", "proxies:\n - {name: hop, type: hysteria2, server: 9.9.9.1, port: 443, password: p}\n" + ssNoUDP, []string{"hop", "exit"}, VMOptions{}, false},
 		{"第一跳本机回环（默认）", "proxies:\n - {name: exit, type: socks5, server: 127.0.0.1, port: 7890, udp: true}\n", nil, VMOptions{}, false},
 		{"第一跳本机回环 + LoopbackUDP", "proxies:\n - {name: exit, type: socks5, server: 127.0.0.1, port: 7890, udp: true}\n", nil, VMOptions{LoopbackUDP: true}, true},
 		{"LoopbackUDP 不越过来源声明", "proxies:\n - {name: exit, type: socks5, server: 127.0.0.1, port: 7890}\n", nil, VMOptions{LoopbackUDP: true}, false},
@@ -385,6 +390,25 @@ func TestVMRuntimeFirstHopArgRejects(t *testing.T) {
 		s.Selected = s.Sources[0].Nodes[0].ID
 		if _, err := s.VMRuntimeConfig(); err == nil {
 			t.Errorf("%s 作为第一跳应被拒", name)
+		}
+	}
+}
+
+// v0.79a：节点转不转 UDP 按 mihomo 的实际行为。
+func TestNodeCarriesUDP(t *testing.T) {
+	cases := []struct {
+		typ      string
+		declared bool
+		want     bool
+	}{
+		{"hysteria", false, true}, {"hysteria2", false, true}, {"tuic", false, true},
+		{"http", true, false}, {"ssh", true, false},
+		{"ss", false, false}, {"ss", true, true}, {"vless", false, false}, {"vless", true, true},
+		{"socks5", true, true}, {"trojan", false, false},
+	}
+	for _, c := range cases {
+		if got := (Node{Type: c.typ, UDP: c.declared}).CarriesUDP(); got != c.want {
+			t.Errorf("%s（声明 udp=%v）CarriesUDP=%v，应为 %v", c.typ, c.declared, got, c.want)
 		}
 	}
 }

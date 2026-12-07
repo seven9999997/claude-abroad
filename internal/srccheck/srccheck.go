@@ -168,6 +168,16 @@ func NoDial(t testing.TB, dir string, allow map[string][]string) int {
 // skipDirs 是扫描整个仓库时跳过的目录。
 var skipDirs = map[string]bool{"third_party": true, "out": true, ".git": true, ".claude": true, "testdata": true, "node_modules": true, ".build": true}
 
+// NestedModule 报告 dir（root 以下、不是 root 本身）是不是自带 go.mod 的独立模块（例如 caibao/）：它不属于本模块，
+// go build ./... 不编译它，本项目的源码约定也不管它（v0.79a）。
+func NestedModule(root, dir string) bool {
+	if filepath.Clean(dir) == filepath.Clean(root) {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(dir, "go.mod"))
+	return err == nil
+}
+
 // GoFiles 返回 root 下全部非测试的 .go 文件（相对 root 的路径），跳过第三方、产物、测试数据目录。
 func GoFiles(t testing.TB, root string) []string {
 	t.Helper()
@@ -177,7 +187,7 @@ func GoFiles(t testing.TB, root string) []string {
 			return err
 		}
 		if d.IsDir() {
-			if skipDirs[d.Name()] {
+			if skipDirs[d.Name()] || NestedModule(root, p) {
 				return filepath.SkipDir
 			}
 			return nil

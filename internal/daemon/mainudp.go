@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"claude-abroad/internal/exitcheck"
+	"claude-abroad/internal/managedproxy"
 	"claude-abroad/internal/rules"
 )
 
@@ -69,14 +70,26 @@ func (d *Daemon) mainUDPState() string {
 	return exitcheck.UDPUnknown
 }
 
-// nodeUDP 是一个节点最近一次的 UDP 结果（没检查过时“还不知道”）。
-func (d *Daemon) nodeUDP(node string) string {
+// 节点列表里 UDP 的两个补充取值（v0.79a；状态里的 main_udp 不用它们，仍只有实测的三种）：
+//   - NodeUDPNotCarried：节点本身不转 UDP（managedproxy.Node.CarriesUDP 为假），下发后虚拟机里的 UDP 一定被拒绝，不用测；
+//   - NodeUDPUntested：节点转 UDP，但这次后台启动以来还没有对它做过能得出结论的检查（启用后的复查、应用或检查主代理时会测）。
+const (
+	NodeUDPNotCarried = "not_carried"
+	NodeUDPUntested   = "untested"
+)
+
+// nodeUDP 是节点列表里一个节点的 UDP：不转 UDP 的直接是 not_carried；否则是最近一次实测的可用、不可用；
+// 还没测过、或最近一次没能得出结论（出口本身不通等）时是 untested。
+func (d *Daemon) nodeUDP(n managedproxy.Node) string {
+	if !n.CarriesUDP() {
+		return NodeUDPNotCarried
+	}
 	d.mudp.mu.Lock()
 	defer d.mudp.mu.Unlock()
-	if r, ok := d.mudp.byNode[node]; ok {
+	if r, ok := d.mudp.byNode[n.ID]; ok && (r.State == exitcheck.UDPAvailable || r.State == exitcheck.UDPUnavailable) {
 		return r.State
 	}
-	return exitcheck.UDPUnknown
+	return NodeUDPUntested
 }
 
 // RuleFallback 是一条正在回退的规则（补齐二）：规则指向的分流出口现在不可用，命中它的流量改走主代理（不是本机网络）。

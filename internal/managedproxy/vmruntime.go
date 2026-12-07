@@ -78,7 +78,7 @@ func (s Store) VMRuntimeConfigWith(o VMOptions) (VMConfig, error) {
 	}
 	udp := true
 	for _, id := range route {
-		if n, _ := s.Find(id); !n.UDP || n.Type == "http" {
+		if n, _ := s.Find(id); !n.CarriesUDP() {
 			udp = false
 		}
 	}

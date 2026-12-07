@@ -9,6 +9,8 @@ struct MainProxyPage: View {
     @ObservedObject var model: MainProxyModel
     /// 借用虚拟机的进度（L10n.borrowStep(status.borrowStep)；v0.70）：应用、检查进行中显示它。
     var progress: String? = nil
+    /// StatusModel.nodeRefreshKey（v0.79a）：变了就重新拉节点列表，节点的 UDP 结果跟着更新。
+    var refreshKey: String = ""
     var onApplied: () -> Void = {}
 
     var body: some View {
@@ -20,6 +22,7 @@ struct MainProxyPage: View {
             if let n = model.notice { ErrorBlock(text: n.text) }
         }
         .task { await model.refresh() }
+        .onChange(of: refreshKey) { _, _ in Task { await model.refresh() } }
         .sheet(isPresented: lanShown) {
             if let p = model.lanPrompt {
                 LANSheet(prompt: p, confirm: { Task { await model.confirmLAN() } }, cancel: { model.lanPrompt = nil })

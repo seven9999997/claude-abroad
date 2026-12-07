@@ -31,6 +31,20 @@ type Node struct {
 	// 只给虚拟机主代理判断路线能否转 UDP 用（VMRuntimeConfig）；旧存储没有这个字段，按 false。
 	UDP bool `json:"udp,omitempty"`
 }
+
+// CarriesUDP 报告这个节点在 mihomo（guest/manifest.json 里的版本，v1.19.34）里转不转 UDP：hysteria、hysteria2、tuic
+// 写死转（不看 udp 选项，订阅里常常不写 udp）；http、ssh 写死不转；其余按来源声明的 udp。下发时判断路线能否转 UDP、
+// 节点列表里的“UDP 会被拦截”都用它（v0.79a）。
+func (n Node) CarriesUDP() bool {
+	switch n.Type {
+	case "hysteria", "hysteria2", "tuic":
+		return true
+	case "http", "ssh":
+		return false
+	}
+	return n.UDP
+}
+
 type Source struct {
 	ID        string      `json:"id"`
 	Name      string      `json:"name"`

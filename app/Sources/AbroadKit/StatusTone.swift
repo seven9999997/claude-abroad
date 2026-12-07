@@ -55,11 +55,11 @@ public extension ExitRow {
 }
 
 public extension NodeRow {
-    /// 节点的 UDP：可用、不可用（UDP 会被拦截）、还不知道。
+    /// 节点的 UDP：可用、不可用或节点不支持（UDP 会被拦截）、待测或还不知道。
     var udpTone: StatusTone {
         switch udp {
         case "available": return .pass
-        case "unavailable": return .blocked
+        case "unavailable", "not_carried": return .blocked
         default: return .checking
         }
     }

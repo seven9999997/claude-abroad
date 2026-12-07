@@ -226,6 +226,10 @@ func TestSourceNoExec(t *testing.T) {
 			if p != "../.." && (d.Name() == "third_party" || d.Name() == "out" || strings.HasPrefix(d.Name(), ".")) {
 				return filepath.SkipDir
 			}
+			// 自带 go.mod 的子目录（独立模块，例如 caibao/）不属于本模块（v0.79a）
+			if _, e := os.Stat(filepath.Join(p, "go.mod")); e == nil && p != "../.." {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if !strings.HasSuffix(p, ".go") {

@@ -85,9 +85,10 @@ func (d *Daemon) handleSourcesList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	vs := sourceViews(s)
-	for i := range vs { // 补齐二：每个节点最近一次的 UDP 结果
+	for i := range vs { // 补齐二：每个节点的 UDP（v0.79a：不转 UDP 的直接标出，转 UDP 的给最近一次实测结果或“还没测”）
 		for j := range vs[i].Nodes {
-			vs[i].Nodes[j].UDP = d.nodeUDP(vs[i].Nodes[j].ID)
+			n, _ := s.Find(vs[i].Nodes[j].ID)
+			vs[i].Nodes[j].UDP = d.nodeUDP(n)
 		}
 	}
 	writeJSON(w, http.StatusOK, vs)
