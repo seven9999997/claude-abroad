@@ -848,3 +848,108 @@ extension L10n {
         }
     }
 }
+
+// MARK: - 联网记录、Claude 域名（v0.80）
+
+public extension L10n {
+    static let netlogTitle = "联网记录"
+    static let claudeTrafficTitle = "Claude 域名"
+    static let navGroupRecords = "记录"
+
+    static let nlNeedsUpgrade = "后台服务的版本比应用旧，还没有联网记录：请点窗口顶上的“升级”（或重新安装）后再打开这一页。"
+    static let nlHeroOn = "正在记录"
+    static let nlHeroOff = "没在记录"
+    static let nlStart = "开始记录"
+    static let nlStop = "停止"
+    static let nlClear = "清空"
+    static let nlMinutesLabel = "记录时长"
+    static func nlMinutes(_ m: Int) -> String { m >= 60 && m % 60 == 0 ? "\(m / 60) 小时" : "\(m) 分钟" }
+    static func nlRecordingUntil(_ t: String) -> String { t.isEmpty ? "正在记录" : "正在记录，到 \(t) 自动停" }
+    static let nlNotRecording = "没在记录：点“开始记录”，然后去用一下要核对的应用"
+    static func nlDropped(_ n: Int64) -> String { "；较早的 \(n) 条已被挤掉" }
+    static let nlNotEnabled = "；现在不是“已出国”状态，出国网卡没有接管，不会有新记录"
+    static let nlStatRecords = "记录"
+    static let nlStatProxied = "走代理"
+    static let nlStatDirect = "直连"
+    static let nlStatBlocked = "拦截或被拒"
+    static let nlStatFailed = "没接通"
+    static let nlStatApps = "应用"
+
+    static let nlModeRecords = "按时间逐条"
+    static let nlModeApps = "分组"
+    static let nlKindConn = "访问"
+    static let nlKindDNS = "DNS"
+    static let nlFilterApp = "应用（名字里的一段）"
+    static let nlFilterDomain = "域名（名字里的一段）"
+    static let nlProblemsOnly = "只看直连、拦截和出错的"
+    static let nlClaudeOnly = "只看 Claude"
+    static let nlEmpty = "没有符合条件的记录"
+    static func nlShowing(_ n: Int, limit: Int) -> String { n >= limit ? "显示最新的 \(n) 条" : "共 \(n) 条" }
+    static let nlAppsSection = "访问：按应用 → 域名或 IP（Claude 在最前）"
+    static let nlDNSSection = "DNS 查询：按域名（次数多的在前）"
+    static let nlDNSRecordsSection = "DNS 查询（最新的在上面）"
+    static let nlConnRecordsSection = "访问（最新的在上面）"
+    static let nlExpandAll = "全部展开"
+    static let nlCollapseAll = "全部收起"
+    static let nlTargetLoading = "正在取这一行的连接…"
+    static let nlTargetEmpty = "没有符合条件的连接（可能已被新记录挤掉）"
+    static func nlTargetLimited(_ n: Int) -> String { "只显示最新的 \(n) 条" }
+    static let nlNoteSection = "说明"
+
+    static let nlActionMain = "主代理"
+    static func nlActionExit(_ tag: String) -> String { "出口 \(tag)" }
+    static let nlActionDirect = "直连"
+    static let nlActionBlock = "拦截"
+    static let nlActionRejected = "被拒"
+    static let nlDNS = "DNS"
+    static func nlAnswer(_ a: String) -> String {
+        switch a {
+        case "fake": return "假地址"
+        case "real": return "真实地址"
+        case "empty": return "空应答"
+        default: return a
+        }
+    }
+    static func nlReason(_ r: String) -> String {
+        switch r {
+        case "rule_block": return "规则拦截"
+        case "local_domain": return "本地域名"
+        case "offline": return "离线放行"
+        case "rule": return "应用规则"
+        case "default": return "默认规则"
+        case "claude_process": return "Claude 进程"
+        case "pinned": return "Claude 域名置顶"
+        case "pinned_resolved": return "解析到 Anthropic 地址"
+        case "anthropic_net": return "Anthropic 地址段"
+        case "opaque_tls": return "认不出的加密连接"
+        case "port443_timeout": return "443 端口首包超时"
+        case "no_sniff": return "认不出域名"
+        case "exit_fallback": return "出口不可用，回退主代理"
+        case "udp_fallback": return "出口不转 UDP，回退主代理"
+        case "udp_unsupported": return "UDP 不可用"
+        case "block_udp443": return "拦截 UDP 443"
+        case "gate_closed": return "闸门关着"
+        case "no_mapping": return "假地址已过期"
+        case "bad_dst": return "保留或本机地址"
+        default: return r
+        }
+    }
+    static let nlFailed = "没接通"
+    static let nlClaudeTag = "Claude"
+    static func nlCountBadge(_ label: String, _ n: Int64) -> String { "\(label) \(n)" }
+    static let nlAppUnknown = "未识别的程序"
+    static let nlAppUnknownRejected = "判定前就拒了（未识别）"
+    static func nlAppLine(_ conns: Int64, failed: Int64) -> String { failed > 0 ? "\(conns) 条连接，\(failed) 条没接通" : "\(conns) 条连接" }
+    static func nlDomainCount(_ n: Int64) -> String { "\(n) 次" }
+
+    // Claude 域名页
+    static let ctHeroNone = "还没有 Claude 的连接记录"
+    static let ctHeroOK = "Claude 全部走代理"
+    static func ctHeroDirect(_ n: Int64) -> String { "有 \(n) 条 Claude 连接是直连的" }
+    static let ctPrograms = "Claude 的程序"
+    static let ctDomains = "本次记录里 Claude 访问过的域名"
+    static let ctDomainsNote = "包括内置的 Claude 域名；只在后台服务的内存里，清空或重启后台服务就没了。直连的会标黄，应当一条都没有。"
+    static let ctSaved = "一直保存的：不在内置 Claude 域名之下的域名"
+    static let ctNoDomains = "还没有记录：先开始记录，再用一下 Claude Code 或 Claude 桌面版"
+    static func ctSavedLine(_ count: Int64, last: String) -> String { "\(count) 次 · 最近 \(last)" }
+}

@@ -9,6 +9,7 @@ import (
 	"claude-abroad/internal/exitcheck"
 	"claude-abroad/internal/gatesm"
 	"claude-abroad/internal/integrity"
+	"claude-abroad/internal/netlog"
 	"claude-abroad/internal/resolverlock"
 	"claude-abroad/internal/vmhost"
 	"claude-abroad/internal/vmmgr"
@@ -104,6 +105,7 @@ type Daemon struct {
 	uninstalling atomic.Bool          // 一键卸载进行中（M6-5a 补审返工：整段互斥，期间别的改动请求得到“忙”）
 	lgMu         sync.Mutex           // 保护 lgStop、lgDone（卸载和退出都可能停第三层）
 	domains      *claudedomains.Store // Claude 访问的域名（M6-12；有数据面时）
+	netlog       *netlog.Log          // 联网记录（v0.80；只在内存里）
 	cdStop       func()
 	cdDone       chan struct{}
 	lgStop       func()
@@ -186,7 +188,7 @@ var ErrSocketSymlink = errors.New("本地接口的 socket 路径是符号链接"
 
 // Start 启动一个实例（M2-9a 决定 5）：拿锁（ErrLocked 时重试）→ 组装 → Recover → 启动监护 → 监听本地接口。
 func Start(ctx context.Context, o Options) (*Daemon, error) {
-	d := &Daemon{opts: o, events: &Events{Log: o.Log}}
+	d := &Daemon{opts: o, events: &Events{Log: o.Log}, netlog: netlog.New(nil)}
 	if o.Clock != nil {
 		d.confirms = newConfirms(o.Clock.Now)
 	} else {
@@ -351,6 +353,7 @@ func Start(ctx context.Context, o Options) (*Daemon, error) {
 
 	d.removeOldClaudeSettings() // 以前版本写过的 Claude Code 托管设置：按记录删掉我们自己的（2026-12-03 起不再写）
 	d.startClaudeDomains()      // 记录 Claude 访问的域名（M6-12；有数据面时）
+	d.startNetLog()             // 联网记录（v0.80；默认关）
 	d.startLaunchGuard()        // 启动管控的第三层（M6-4b；没配置时什么都不做）
 	if chk := preflightChecker(s.Preflight); chk != nil && s.FirstRun {
 		chk.PrepareProblem = d.prepareProblem // 首次准备没完成：阻止启用，并借这次检查再试一次（M6-8a 补审返工）
@@ -422,7 +425,8 @@ func (d *Daemon) stopInternals(closeGate bool) {
 	if closeGate {
 		d.gate.AddReason(gatesm.ReasonState, "abroadd 退出")
 	}
-	d.stopLaunchGuard()   // 启动管控的第三层
+	d.stopLaunchGuard() // 启动管控的第三层
+	d.stopNetLog()
 	d.stopClaudeDomains() // 记录 Claude 访问的域名：最后落一次盘
 	if d.vmStop != nil {  // 由 abroadd 管理的虚拟机：关掉自己拉起的（先请它退出，超时强制结束）
 		d.vmStop()

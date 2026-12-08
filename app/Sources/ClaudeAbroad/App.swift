@@ -25,6 +25,8 @@ struct ClaudeAbroadApp: App {
     @StateObject private var region = RegionModel(client: ClaudeAbroadApp.client, authorizer: ClaudeAbroadApp.auth, flow: ClaudeAbroadApp.flow, privileged: ClaudeAbroadApp.privileged)
     @StateObject private var accounts = CCAccountsModel(client: ClaudeAbroadApp.client, privileged: ClaudeAbroadApp.privileged, openTerminal: TerminalLauncher.open, caibaoProbe: { Caibao.status() })
     @StateObject private var engines = EnginesModel(client: ClaudeAbroadApp.client, authorizer: ClaudeAbroadApp.auth, flow: ClaudeAbroadApp.flow, privileged: ClaudeAbroadApp.privileged)
+    @StateObject private var netlog = NetLogModel(client: ClaudeAbroadApp.client, authorizer: ClaudeAbroadApp.auth, flow: ClaudeAbroadApp.flow, privileged: ClaudeAbroadApp.privileged)
+    @StateObject private var claudeTraffic = ClaudeTrafficModel(client: ClaudeAbroadApp.client, authorizer: ClaudeAbroadApp.auth, flow: ClaudeAbroadApp.flow, privileged: ClaudeAbroadApp.privileged)
     @StateObject private var service = ServiceInstallModel(client: ClaudeAbroadApp.client, payload: ClaudeAbroadApp.payload, privileged: ClaudeAbroadApp.privileged)
     @StateObject private var settings = SettingsModel(client: ClaudeAbroadApp.client, preference: ClaudeAbroadApp.notifier.preference, authorizer: ClaudeAbroadApp.auth, privileged: ClaudeAbroadApp.privileged)
     @StateObject private var diagnostics = DiagnosticsExportModel(client: ClaudeAbroadApp.client, saver: SavePanelDiagnosticsSaver())
@@ -34,7 +36,7 @@ struct ClaudeAbroadApp: App {
     var body: some Scene {
         // 主窗口放在第一个：启动时自动打开（第一级走查 L1-01）。只放在菜单栏时，刘海屏上图标可能被挡住，打开后什么都看不到。
         Window(L10n.appName, id: "main") {
-            MainWindow(ui: ui, status: model, setup: setup, main: main, exits: exits, apps: apps, env: env, region: region, accounts: accounts, engines: engines, flow: ClaudeAbroadApp.flow, privileged: ClaudeAbroadApp.privileged, service: service)
+            MainWindow(ui: ui, status: model, setup: setup, main: main, exits: exits, apps: apps, env: env, region: region, accounts: accounts, engines: engines, netlog: netlog, claudeTraffic: claudeTraffic, flow: ClaudeAbroadApp.flow, privileged: ClaudeAbroadApp.privileged, service: service)
                 .frame(minWidth: 820, idealWidth: 980, minHeight: 580, idealHeight: 680)
                 .tint(Palette.accent)
                 .task {
@@ -67,6 +69,8 @@ struct MainWindow: View {
     let region: RegionModel
     let accounts: CCAccountsModel
     let engines: EnginesModel
+    let netlog: NetLogModel
+    let claudeTraffic: ClaudeTrafficModel
     @ObservedObject var flow: ConfirmFlow
     @ObservedObject var privileged: PrivilegedSession
     @ObservedObject var service: ServiceInstallModel
@@ -202,6 +206,8 @@ struct MainWindow: View {
             case .region: RegionPage(model: region)
             case .accounts: AccountsPage(model: accounts)
             case .engines: EnginesPage(model: engines)
+            case .netlog: NetLogPage(model: netlog)
+            case .claudeTraffic: ClaudeTrafficPage(model: claudeTraffic)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

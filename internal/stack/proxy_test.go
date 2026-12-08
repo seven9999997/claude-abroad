@@ -203,7 +203,7 @@ func TestDecideTable(t *testing.T) {
 	for _, c := range cases {
 		g.open.Store(c.gate)
 		before := p.Stats()
-		got := p.precheck(Flow{Src: src, Dst: netip.MustParseAddrPort(c.dst)})
+		got, _ := p.precheck(Flow{Src: src, Dst: netip.MustParseAddrPort(c.dst)})
 		if got != c.want {
 			t.Errorf("%s：%v，应为 %v", c.name, got, c.want)
 		}
@@ -211,7 +211,7 @@ func TestDecideTable(t *testing.T) {
 			t.Errorf("%s：对应计数应加一", c.name)
 		}
 	}
-	if (&Proxy{Pool: pool}).precheck(Flow{Src: src, Dst: netip.MustParseAddrPort("8.8.8.8:443")}) != vReject {
+	if v, _ := (&Proxy{Pool: pool}).precheck(Flow{Src: src, Dst: netip.MustParseAddrPort("8.8.8.8:443")}); v != vReject {
 		t.Error("没有闸门（nil）按关闭处理")
 	}
 }
@@ -510,8 +510,9 @@ func TestHeaders(t *testing.T) {
 func TestProxySource(t *testing.T) {
 	allowed := map[string]bool{"claude-abroad/internal/fakedns": true, "claude-abroad/internal/wire": true,
 		"claude-abroad/internal/guestabi": true, "github.com/miekg/dns": true, "claude-abroad/internal/rules": true,
-		"claude-abroad/internal/sniff": true, "claude-abroad/internal/directdial": true}
-	for _, name := range []string{"proxy.go", "router.go", "forward.go", "stats.go", "udpneg.go"} {
+		"claude-abroad/internal/sniff": true, "claude-abroad/internal/directdial": true,
+		"claude-abroad/internal/netlog": true} // v0.80 联网记录：只在内存里的环形缓冲，不打日志、不做 I/O
+	for _, name := range []string{"proxy.go", "router.go", "forward.go", "stats.go", "udpneg.go", "netlog.go"} {
 		src, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)

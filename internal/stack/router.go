@@ -24,49 +24,58 @@ const (
 
 // precheck 是 AcceptTCP、AcceptUDP 共用的纯判定（只看地址、映射表、闸门和配置，不做 I/O），按拒绝原因计数。
 // 闸门关闭时：当前配置不可能直连就在这里拒（SYN 时 RST）；可能直连就先接受，到判定里再拒走代理的（m3-plan v2.6 补充 6）。
-func (p *Proxy) precheck(f Flow) verdict {
+// 第二个返回值是拒绝原因（联网记录用；放行时为空）。
+func (p *Proxy) precheck(f Flow) (verdict, string) {
 	dst := f.Dst
 	a := dst.Addr().Unmap()
 	switch {
 	case dst == p.dnsAddr():
-		return vDNS
+		return vDNS, ""
 	case a == p.dnsAddr().Addr() || reservedNet.Contains(a):
 		p.st.badDst.Add(1)
-		return vReject
+		return vReject, rejBadDst
 	case fakeNet.Contains(a):
 		if p.Pool == nil {
 			p.st.noMapping.Add(1)
-			return vReject
+			return vReject, rejNoMapping
 		}
 		if _, ok := p.Pool.Lookup(a); !ok {
 			p.st.noMapping.Add(1)
-			return vReject
+			return vReject, rejNoMapping
 		}
 	}
 	for _, b := range badDst {
 		if b.Contains(a) {
 			p.st.badDst.Add(1)
-			return vReject
+			return vReject, rejBadDst
 		}
 	}
 	// 闸门关着：配置不可能直连、探测窗口也没开时才在这里拒；窗口开着时先接受，到 newRoute 里识别是不是自己。
 	if !p.gateOpen() && !p.probeOpen() && !p.config().MayDirect(p.state()) {
 		p.st.gateClosed.Add(1)
-		return vReject
+		return vReject, string(rules.RGateClosed)
 	}
-	return vFlow
+	return vFlow, ""
 }
 
 // AcceptTCP 实现 Handler。
-func (p *Proxy) AcceptTCP(f Flow) bool { return p.precheck(f) != vReject }
+func (p *Proxy) AcceptTCP(f Flow) bool { return p.accept(f, wire.TCP) }
 
-// AcceptUDP 实现 Handler（在搬运 goroutine 上同步调用：precheck 不阻塞、不做 I/O）。
-func (p *Proxy) AcceptUDP(f Flow) bool { return p.precheck(f) != vReject }
+// AcceptUDP 实现 Handler（在搬运 goroutine 上同步调用：precheck 不阻塞、不做 I/O；记录只进内存缓冲）。
+func (p *Proxy) AcceptUDP(f Flow) bool { return p.accept(f, wire.UDP) }
+
+func (p *Proxy) accept(f Flow, network string) bool {
+	v, why := p.precheck(f)
+	if v == vReject {
+		p.logRejected(f, network, why)
+	}
+	return v != vReject
+}
 
 // TCP 实现 Handler。
 func (p *Proxy) TCP(ctx context.Context, f Flow, conn net.Conn) {
 	if f.Dst == p.dnsAddr() {
-		p.serveDNSTCP(ctx, conn)
+		p.serveDNSTCP(withFlow(ctx, f, wire.TCP), conn)
 		return
 	}
 	fctx, entry, done := p.track(ctx)
@@ -98,6 +107,7 @@ func (p *Proxy) TCP(ctx context.Context, f Flow, conn net.Conn) {
 		p.countSniff(res.Kind)
 	}
 	up, dec := p.dispatch(fctx, entry, r, p.decide(r), false)
+	p.logConn(r, dec, up != nil)
 	if up == nil {
 		reset(conn)
 		return
@@ -109,7 +119,7 @@ func (p *Proxy) TCP(ctx context.Context, f Flow, conn net.Conn) {
 // UDP 实现 Handler。每条流（五元组）判定一次，用第一个数据报做首包识别（m3-plan v2.6 补充 3）。
 func (p *Proxy) UDP(ctx context.Context, f Flow, pc net.PacketConn) {
 	if f.Dst == p.dnsAddr() {
-		p.serveDNSUDP(ctx, pc)
+		p.serveDNSUDP(withFlow(ctx, f, wire.UDP), pc)
 		return
 	}
 	fctx, entry, done := p.track(ctx)
@@ -146,6 +156,7 @@ func (p *Proxy) UDP(ctx context.Context, f Flow, pc net.PacketConn) {
 		p.countSniff(res.Kind)
 	}
 	up, dec := p.dispatch(fctx, entry, r, p.decide(r), false)
+	p.logConn(r, dec, up != nil)
 	if up == nil {
 		pend.fail()
 		return
@@ -176,11 +187,13 @@ func (p *Proxy) newRoute(ctx context.Context, f Flow, network string) (*route, b
 	if fakeNet.Contains(a) {
 		if p.Pool == nil {
 			p.st.noMapping.Add(1)
+			p.logRejected(f, network, rejNoMapping)
 			return nil, false
 		}
 		m, rel, ok := p.Pool.AcquireMapping(a, p.now())
 		if !ok {
 			p.st.noMapping.Add(1)
+			p.logRejected(f, network, rejNoMapping)
 			return nil, false
 		}
 		r.dest.FakeDomain, r.dest.Local, r.release = m.Name, m.Local, rel
@@ -193,7 +206,8 @@ func (p *Proxy) newRoute(ctx context.Context, f Flow, network string) (*route, b
 	// 配置用不到应用时不识别（m3-plan v2.6 补充 4）；记 Claude 访问的域名时（M6-12）也要识别——但已经知道是内置后缀下的
 	// 域名时不会记，省掉这次识别（M6-12 建议改：热路径上 Claude 的大部分连接都是内置域名）。
 	observe := p.claudeDomains.Load() != nil && !builtinPinned(r.dest.FakeDomain)
-	if (r.cfg.NeedApp() || observe) && p.Ident != nil {
+	// 联网记录开着时也识别（v0.80：记录要按应用区分）。
+	if (r.cfg.NeedApp() || observe || p.netLog().On()) && p.Ident != nil {
 		app, claude := p.Ident.Identify(ctx, network, f.Src, f.Dst)
 		r.who = rules.Who{App: app, Claude: claude}
 	}

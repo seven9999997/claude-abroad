@@ -55,7 +55,24 @@ type Server struct {
 	Reverse  *Reverse
 	Now      func() time.Time
 
-	st serverStats
+	st  serverStats
+	obs atomic.Pointer[func(ctx context.Context, q, m *dns.Msg)]
+}
+
+// SetObserver 设置每答完一个查询调用一次的回调（联网记录用，v0.80；nil 表示不调）。回调在应答发出之后、
+// 处理查询的 goroutine 上同步调用，必须很快返回（耗时的事放到别的 goroutine 里做）。
+func (s *Server) SetObserver(f func(ctx context.Context, q, m *dns.Msg)) {
+	if f == nil {
+		s.obs.Store(nil)
+		return
+	}
+	s.obs.Store(&f)
+}
+
+func (s *Server) observe(ctx context.Context, q, m *dns.Msg) {
+	if f := s.obs.Load(); f != nil {
+		(*f)(ctx, q, m)
+	}
 }
 
 type serverStats struct {
@@ -268,6 +285,7 @@ func (s *Server) HandlePacket(ctx context.Context, in []byte) []byte {
 	if err != nil {
 		return nil
 	}
+	s.observe(ctx, q, m)
 	return b
 }
 
@@ -322,6 +340,7 @@ func (s *Server) ServeConn(ctx context.Context, c net.Conn) {
 		if dc.WriteMsg(m) != nil {
 			return
 		}
+		s.observe(ctx, q, m)
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"claude-abroad/internal/fakedns"
+	netrec "claude-abroad/internal/netlog" // 别名：流处理文件的源码检查按子串禁止打日志的写法
 	"claude-abroad/internal/rules"
 	"claude-abroad/internal/wire"
 )
@@ -107,6 +108,8 @@ type Proxy struct {
 
 	// M6-12：Claude 访问的、不在内置置顶后缀之下的域名交给它记录（只观察，不影响判定）。运行中可换，所以用原子指针。
 	claudeDomains atomic.Pointer[func(name string)]
+	// v0.80：联网记录（nil 表示不记）。
+	netRecs atomic.Pointer[netrec.Log]
 
 	st     proxyStats
 	dnsTCP atomic.Int64

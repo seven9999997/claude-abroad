@@ -371,6 +371,46 @@
         ],
         "type": "object"
       },
+      "DaemonClaudeCheck": {
+        "properties": {
+          "blocked": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "conns": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "direct": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "proxied": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "verdict": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "blocked",
+          "conns",
+          "direct",
+          "failed",
+          "ok",
+          "proxied",
+          "verdict"
+        ],
+        "type": "object"
+      },
       "DaemonClaudeDomainsView": {
         "properties": {
           "count": {
@@ -1121,6 +1161,81 @@
         },
         "required": [
           "selected"
+        ],
+        "type": "object"
+      },
+      "DaemonNetLogSetting": {
+        "properties": {
+          "minutes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "type": "object"
+      },
+      "DaemonNetLogSummaryView": {
+        "properties": {
+          "apps": {
+            "items": {
+              "$ref": "#/components/schemas/NetlogAppStat"
+            },
+            "type": "array"
+          },
+          "claude": {
+            "$ref": "#/components/schemas/DaemonClaudeCheck"
+          },
+          "dns": {
+            "items": {
+              "$ref": "#/components/schemas/NetlogDNSStat"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/NetlogStatus"
+          }
+        },
+        "required": [
+          "claude",
+          "enabled",
+          "note",
+          "status"
+        ],
+        "type": "object"
+      },
+      "DaemonNetLogView": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/NetlogRecord"
+            },
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/NetlogStatus"
+          }
+        },
+        "required": [
+          "enabled",
+          "note",
+          "status"
         ],
         "type": "object"
       },
@@ -1979,6 +2094,209 @@
         "required": [
           "checked",
           "ok"
+        ],
+        "type": "object"
+      },
+      "NetlogAppStat": {
+        "properties": {
+          "actions": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "app": {
+            "type": "string"
+          },
+          "claude": {
+            "type": "boolean"
+          },
+          "conns": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "domains": {
+            "items": {
+              "$ref": "#/components/schemas/NetlogDomainStat"
+            },
+            "type": "array"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "app",
+          "conns"
+        ],
+        "type": "object"
+      },
+      "NetlogDNSStat": {
+        "properties": {
+          "answers": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "last": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "rcodes": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "types": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "count",
+          "domain",
+          "last"
+        ],
+        "type": "object"
+      },
+      "NetlogDomainStat": {
+        "properties": {
+          "actions": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "domain",
+          "last"
+        ],
+        "type": "object"
+      },
+      "NetlogRecord": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "claude": {
+            "type": "boolean"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "domain_from": {
+            "type": "string"
+          },
+          "dst": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "qtype": {
+            "type": "string"
+          },
+          "rcode": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app",
+          "id",
+          "kind",
+          "time"
+        ],
+        "type": "object"
+      },
+      "NetlogStatus": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dropped": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "until": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "dropped",
+          "on"
         ],
         "type": "object"
       },
@@ -3379,6 +3697,127 @@
           }
         },
         "x-level": "normal"
+      }
+    },
+    "/v1/netlog": {
+      "delete": {
+        "description": "清空联网记录",
+        "operationId": "netlog-clear",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaemonNetLogView"
+                }
+              }
+            },
+            "description": "成功"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "出错"
+          }
+        },
+        "x-level": "normal"
+      },
+      "get": {
+        "description": "联网记录：已启用时的 DNS 应答和连接判定，按应用（只在内存里；?app=\u0026domain=\u0026app_is=\u0026target=\u0026kind=\u0026claude=1\u0026problem=1\u0026since=\u0026limit=；v0.80）",
+        "operationId": "netlog",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaemonNetLogView"
+                }
+              }
+            },
+            "description": "成功"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "出错"
+          }
+        },
+        "x-level": "read"
+      },
+      "put": {
+        "description": "打开（带时限，默认 30 分钟）或关掉联网记录",
+        "operationId": "netlog-put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DaemonNetLogSetting"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaemonNetLogView"
+                }
+              }
+            },
+            "description": "成功"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "出错"
+          }
+        },
+        "x-level": "normal"
+      }
+    },
+    "/v1/netlog/summary": {
+      "get": {
+        "description": "联网记录：连接按应用、域名汇总，DNS 按域名汇总，附 Claude 的连接是否全部走代理（v0.80）",
+        "operationId": "netlog-summary",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaemonNetLogSummaryView"
+                }
+              }
+            },
+            "description": "成功"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "出错"
+          }
+        },
+        "x-level": "read"
       }
     },
     "/v1/preflight": {

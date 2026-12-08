@@ -241,6 +241,25 @@ public struct DaemonBorrowView: Codable, Sendable {
     }
 }
 
+public struct DaemonClaudeCheck: Codable, Sendable {
+    public var conns: Int64
+    public var proxied: Int64
+    public var direct: Int64
+    public var blocked: Int64
+    public var failed: Int64
+    public var ok: Bool
+    public var verdict: String
+    enum CodingKeys: String, CodingKey {
+        case conns = "conns"
+        case proxied = "proxied"
+        case direct = "direct"
+        case blocked = "blocked"
+        case failed = "failed"
+        case ok = "ok"
+        case verdict = "verdict"
+    }
+}
+
 public struct DaemonClaudeDomainsView: Codable, Sendable {
     public var count: Int64
     public var domains: [ClaudedomainsEntry]?
@@ -665,6 +684,45 @@ public struct DaemonMainSelectRequest: Codable, Sendable {
         case chain = "chain"
         case rule = "rule"
         case confirm = "confirm"
+    }
+}
+
+public struct DaemonNetLogSetting: Codable, Sendable {
+    public var on: Bool
+    public var minutes: Int64?
+    enum CodingKeys: String, CodingKey {
+        case on = "on"
+        case minutes = "minutes"
+    }
+}
+
+public struct DaemonNetLogSummaryView: Codable, Sendable {
+    public var status: NetlogStatus
+    public var enabled: Bool
+    public var claude: DaemonClaudeCheck
+    public var apps: [NetlogAppStat]?
+    public var dns: [NetlogDNSStat]?
+    public var note: String
+    enum CodingKeys: String, CodingKey {
+        case status = "status"
+        case enabled = "enabled"
+        case claude = "claude"
+        case apps = "apps"
+        case dns = "dns"
+        case note = "note"
+    }
+}
+
+public struct DaemonNetLogView: Codable, Sendable {
+    public var status: NetlogStatus
+    public var enabled: Bool
+    public var records: [NetlogRecord]?
+    public var note: String
+    enum CodingKeys: String, CodingKey {
+        case status = "status"
+        case enabled = "enabled"
+        case records = "records"
+        case note = "note"
     }
 }
 
@@ -1136,6 +1194,107 @@ public struct IntegrityResult: Codable, Sendable {
         case ok = "ok"
         case note = "note"
         case problems = "problems"
+    }
+}
+
+public struct NetlogAppStat: Codable, Sendable {
+    public var app: String
+    public var claude: Bool?
+    public var conns: Int64
+    public var actions: [String: Int64]?
+    public var failed: Int64?
+    public var domains: [NetlogDomainStat]?
+    enum CodingKeys: String, CodingKey {
+        case app = "app"
+        case claude = "claude"
+        case conns = "conns"
+        case actions = "actions"
+        case failed = "failed"
+        case domains = "domains"
+    }
+}
+
+public struct NetlogDNSStat: Codable, Sendable {
+    public var domain: String
+    public var count: Int64
+    public var types: [String: Int64]?
+    public var rcodes: [String: Int64]?
+    public var answers: [String: Int64]?
+    public var last: String
+    enum CodingKeys: String, CodingKey {
+        case domain = "domain"
+        case count = "count"
+        case types = "types"
+        case rcodes = "rcodes"
+        case answers = "answers"
+        case last = "last"
+    }
+}
+
+public struct NetlogDomainStat: Codable, Sendable {
+    public var domain: String
+    public var count: Int64
+    public var actions: [String: Int64]?
+    public var failed: Int64?
+    public var last: String
+    public var reasons: [String]?
+    enum CodingKeys: String, CodingKey {
+        case domain = "domain"
+        case count = "count"
+        case actions = "actions"
+        case failed = "failed"
+        case last = "last"
+        case reasons = "reasons"
+    }
+}
+
+public struct NetlogRecord: Codable, Sendable {
+    public var id: Int64
+    public var time: String
+    public var kind: String
+    public var app: String
+    public var claude: Bool?
+    public var domain: String?
+    public var domainFrom: String?
+    public var dst: String?
+    public var action: String?
+    public var reason: String?
+    public var result: String?
+    public var error: String?
+    public var qtype: String?
+    public var rcode: String?
+    public var answer: String?
+    enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case time = "time"
+        case kind = "kind"
+        case app = "app"
+        case claude = "claude"
+        case domain = "domain"
+        case domainFrom = "domain_from"
+        case dst = "dst"
+        case action = "action"
+        case reason = "reason"
+        case result = "result"
+        case error = "error"
+        case qtype = "qtype"
+        case rcode = "rcode"
+        case answer = "answer"
+    }
+}
+
+public struct NetlogStatus: Codable, Sendable {
+    public var on: Bool
+    public var since: String?
+    public var until: String?
+    public var count: Int64
+    public var dropped: Int64
+    enum CodingKeys: String, CodingKey {
+        case on = "on"
+        case since = "since"
+        case until = "until"
+        case count = "count"
+        case dropped = "dropped"
     }
 }
 

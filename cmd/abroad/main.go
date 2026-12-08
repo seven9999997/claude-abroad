@@ -74,6 +74,11 @@ const usage = `用法：abroad [--json] [--yes] [--socket <路径>] <子命令> 
   launchguard                      启动管控：现在是否允许启动 Claude、各层是否生效
   diagnostics [--include-domains]  诊断包（脱敏；--include-domains 才带 Claude 访问过的域名清单）
   domains | domains clear          Claude 访问过的、不在内置 Claude 域名之下的域名（只观察）| 清空
+  netlog on [分钟] | off | clear   联网记录（已启用时的 DNS 和连接，按应用；只在内存里，默认 30 分钟后自动停）
+  netlog [--app 名字] [--domain 文字] [--kind dns|tcp|udp|conn] [--claude] [--problem] [--limit N] [--follow]
+                                   看记录（--problem 只看直连、拦截、没接通和 DNS 出错的）
+  netlog apps [--app 名字] [--claude] | netlog claude
+                                   按应用、域名汇总 | 只看 Claude（含 Claude Code），并判断是否全部走代理
   cc-account ls                    Claude Code 账号（每个账号一个数据目录、各自的登录和 settings；不经后台服务）
   cc-account add <名字> [--dir <路径>] [--copy-from <名字>|default] [--note <备注>]   新建（目录默认 ~/.claude-<名字>）
   cc-account note <名字> <备注> | rm <名字>        改备注 | 删记录（不删数据目录）
@@ -318,6 +323,13 @@ func (a *app) codeOf(resp apiclient.Response) int {
 	case api.CodeVMUnavailable, api.CodeMainPushFailed, api.CodeMainUnreachable, api.CodeNoMainSelected, api.CodeStateIncomplete:
 		fmt.Fprintln(a.stderr, msg) // 借用虚拟机时的明确原因（原文：做什么失败了、原因、下一步）
 		return ExitFail
+	}
+	if strings.TrimSpace(msg) == "" { // 应答里没有说明：多半是后台服务比命令行旧，不认这个接口
+		if resp.Code == 404 {
+			msg = "后台服务不认这个命令（回了 404）：多半是后台服务的版本比命令行旧。请在应用里点“升级”或重新安装后再试。"
+		} else {
+			msg = fmt.Sprintf("后台服务回了 HTTP %d，没有说明原因。请再试一次；还不行就导出诊断包（abroad diagnostics）。", resp.Code)
+		}
 	}
 	fmt.Fprintln(a.stderr, msg)
 	return ExitFail

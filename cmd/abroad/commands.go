@@ -83,6 +83,13 @@ var commands = []command{
 	{path: []string{"diagnostics"}, route: "diagnostics", run: cmdDiagnostics},
 	{path: []string{"domains", "clear"}, route: "claude-domains-clear", run: cmdDomainsClear},
 	{path: []string{"domains"}, route: "claude-domains", run: cmdDomains},
+	// v0.80：联网记录
+	{path: []string{"netlog", "on"}, route: "netlog-put", run: cmdNetLogSet(true)},
+	{path: []string{"netlog", "off"}, route: "netlog-put", run: cmdNetLogSet(false)},
+	{path: []string{"netlog", "clear"}, route: "netlog-clear", run: cmdNetLogClear},
+	{path: []string{"netlog", "apps"}, route: "netlog-summary", run: cmdNetLogApps(false)},
+	{path: []string{"netlog", "claude"}, route: "netlog-summary", run: cmdNetLogApps(true)},
+	{path: []string{"netlog"}, route: "netlog", run: cmdNetLog},
 	{path: []string{"cc-account", "ls"}, run: cmdCCList}, // 这一组不经过后台服务（设计 10.5）
 	{path: []string{"cc-account", "add"}, run: cmdCCAdd},
 	{path: []string{"cc-account", "note"}, run: cmdCCNote},

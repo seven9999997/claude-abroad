@@ -4,6 +4,12 @@
 
 ## 当前状态
 
+- **2026-12-07 联网记录（设计 v0.80，不经顾问）**：用户要按应用看 DNS 和网络访问、核对出国是否正常拦截，并记下 Claude Code 的域名。
+  - `internal/netlog`（内存环形缓冲 5000 条，默认关，打开带时限 30/最多 240 分钟）；网络栈记 DNS 应答、每条连接的最终去向和是否接通、判定前就拒的；`GET/PUT/DELETE /v1/netlog`、`GET /v1/netlog/summary`（含 Claude 是否全部走代理的结论）；命令行 `abroad netlog on|off|clear|apps|claude`、`abroad netlog [--app/--domain/--kind/--claude/--problem/--follow]`。
+  - 应用里加了“记录”一组两页：“联网记录”（开关、筛选；访问和 DNS 分开，访问按应用 → 域名或 IP → 逐条连接、DNS 按域名 → 逐条查询，每层默认收起，也可按时间逐条；接口加 `app_is`、`target` 和 DNS 汇总）、“Claude 域名”（是否全部走代理、Claude 访问过的全部域名、一直保存的非内置域名）。pf 层被挡的包不在记录里。
+  - 验证：Go 全量单测、vet、linux/arm64 编译、apigen -check、app-test.sh（201 个）通过；隐私检查零命中。真机上用户已看过页面；用联网记录和 en0 抓包核对过本机没有 DNS 泄露。
+  - 真机用法：`abroad netlog on 60` → 用一会儿 → `abroad netlog claude`、`abroad netlog apps`、`abroad netlog --problem`。要先装上这一版（升级）。
+
 - **2026-12-06 预览版 0.5 发布（不经顾问）**：
   - 用 64a94a5 重新打正式版（`integrity-build.sh` → `payload.sh` → `app-bundle.sh --payload`，没放进“应用程序”），dirty=false、没有开发参数；包里扫过没有本机路径和个人信息。GitHub Release `v0.5`（预发布）：`ClaudeAbroad-0.5-macos-arm64.zip` 和 `.sha256`。
   - README 四种语言：改成预览版已发布，加“安装”一节和 Release 徽章；链接指 Releases 列表（预发布版不算 latest）。
