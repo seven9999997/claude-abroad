@@ -83,6 +83,7 @@ func TestEndToEnd(t *testing.T) {
 	keep(mustOK(t, r.run("main", "add-source", "--url-file", writeFile(t, "u.txt", subURL+"\n"), "--name", "订阅", "--via-host"), "add-source --url-file"))
 	keep(mustOK(t, r.runWith(in{stdin: subNodes}, "--json", "main", "add-source", "--stdin", "--name", "标准输入"), "add-source --stdin"))
 	keep(mustOK(t, r.run("main", "add-node", "--file", writeFile(t, "lan.yaml", lanNode)), "add-node --file"))
+	keep(mustOK(t, r.run("main", "add-node", "--file", writeFile(t, "line.txt", "socks5://8.8.4.30:1080#粘贴的一行\n"), "--name", "粘贴"), "add-node 粘贴一行")) // 2026-12-08
 	r.mu.Lock()
 	if len(r.urls) != 1 || r.urls[0] != subURL {
 		t.Fatalf("订阅地址应原样交给 abroadd 抓取：%v", r.urls)
@@ -105,8 +106,8 @@ func TestEndToEnd(t *testing.T) {
 			subID = s.ID
 		}
 	}
-	if len(srcs) != 4 || subID == "" {
-		t.Fatalf("应有 4 个来源、其中一个订阅：%s", js.out)
+	if len(srcs) != 5 || subID == "" { // 含 2026-12-08 粘贴一行加的那个
+		t.Fatalf("应有 5 个来源、其中一个订阅：%s", js.out)
 	}
 	both("main refresh", "main", "refresh", subID, "--via-host")
 

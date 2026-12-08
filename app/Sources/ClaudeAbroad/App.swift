@@ -30,6 +30,10 @@ struct ClaudeAbroadApp: App {
     @StateObject private var service = ServiceInstallModel(client: ClaudeAbroadApp.client, payload: ClaudeAbroadApp.payload, privileged: ClaudeAbroadApp.privileged)
     @StateObject private var settings = SettingsModel(client: ClaudeAbroadApp.client, preference: ClaudeAbroadApp.notifier.preference, authorizer: ClaudeAbroadApp.auth, privileged: ClaudeAbroadApp.privileged)
     @StateObject private var diagnostics = DiagnosticsExportModel(client: ClaudeAbroadApp.client, saver: SavePanelDiagnosticsSaver())
+    /// 菜单栏图标旁边的上海时间（开关存在系统的用户偏好里）。
+    @StateObject private var clock = MenuBarClock(store: PreferenceBool.menuBarShanghai())
+    /// 开机时自动打开（系统登录项；第一次启动时默认打开一次）。
+    @StateObject private var loginItem = LoginItemModel(service: SystemLoginItem(), defaulted: PreferenceBool.loginItemDefaulted())
     /// 主窗口的纯界面状态（侧边栏选中项），不进业务模型。
     @StateObject private var ui = WindowUIState()
 
@@ -45,14 +49,23 @@ struct ClaudeAbroadApp: App {
                 }
         }
         MenuBarExtra {
-            MenuContent(model: model)
+            MenuContent(model: model, clock: clock)
         } label: {
-            Image(systemName: model.phase.symbol)
-                .accessibilityLabel(Text(L10n.titleLine(model.phase.title)))
-                .task { model.start() }
+            HStack(spacing: 4) {
+                Image(systemName: model.phase.symbol)
+                    .accessibilityLabel(Text(L10n.titleLine(model.phase.title)))
+                if let t = clock.text {
+                    Text(t)
+                }
+            }
+            .task {
+                model.start()
+                clock.start()
+                loginItem.applyDefault()
+            }
         }
         Settings {
-            SettingsView(model: settings, env: settings.env, diagnostics: diagnostics, privileged: ClaudeAbroadApp.privileged, service: service)
+            SettingsView(model: settings, loginItem: loginItem, env: settings.env, diagnostics: diagnostics, privileged: ClaudeAbroadApp.privileged, service: service)
         }
     }
 }
@@ -78,25 +91,16 @@ struct MainWindow: View {
     var body: some View {
         content
             .task { await service.refresh() }
-            .onChange(of: status.reachable) { _, _ in Task { await service.refresh() } }
-            .safeAreaInset(edge: .top) {
-                if service.showsUpgrade && !(setup.shouldShow && setup.step != .done) { // 阶段 B：后台服务可以（或要）升级
-                    HStack(spacing: 10) {
-                        IconBadge(symbol: "arrow.up.circle", tone: .attention, size: 26)
-                        Text(service.text)
-                            .font(.callout)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer()
-                        Button(L10n.serviceUpgradeButton) { Task { await service.userTappedUpgrade() } }
-                            .buttonStyle(SecondaryButtonStyle(compact: true, tone: .attention))
-                            .disabled(!service.upgradeEnabled)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .background(Palette.box.overlay(Palette.toneSoft(.attention)))
-                    .overlay(alignment: .bottom) { Rectangle().fill(Palette.toneLine(.attention)).frame(height: 1) }
+            .onChange(of: status.reachable) { _, now in
+                Task {
+                    await service.refresh()
+                    // 重开应用时后台还没答上来，引导进度没读到，会一直停在安装引导：连上后再读一次（2026-12-08）
+                    if now { await setup.refresh() }
                 }
             }
+            // 启用、停用、回国、忙不忙变了就重新判断能不能升级（以前只在连上时判断一次，停用后还显示“已启用时不能升级”，2026-12-08）
+            .onChange(of: status.status?.state) { _, _ in Task { await service.refresh() } }
+            .onChange(of: status.daemonBusy) { _, _ in Task { await service.refresh() } }
             .sheet(isPresented: Binding(get: { flow.isActive }, set: { if !$0, flow.isActive { flow.cancel() } })) {
                 ConfirmSheet(flow: flow)
             }
@@ -104,24 +108,58 @@ struct MainWindow: View {
                                         set: { if !$0, privileged.phase != .running { Task { await privileged.userClosed() } } })) {
                 PrivilegedSheet(session: privileged)
             }
-            .safeAreaInset(edge: .top) {
-                if let note = flow.completedNote {
-                    CompletedBar(text: note) { flow.dismissCompletedNote() }
-                } else if privileged.request == nil, let note = privileged.completedNote {
-                    CompletedBar(text: note) { privileged.dismissCompletedNote() } // 提权操作成功后自动关了结果框
-                }
-            }
     }
 
     @ViewBuilder private var content: some View {
         if setup.shouldShow && setup.step != .done {
             SetupView(setup: setup, main: main, status: status, service: service, accounts: accounts)
+                .safeAreaInset(edge: .top) { completedBar } // 引导页没有分栏，和以前一样
         } else {
             NavigationSplitView {
                 sidebar
             } detail: {
-                detail(ui.selection ?? .overview)
+                // 顶上的提示条只放在右边的内容区：挂在整个分栏上时，半透明的侧边栏会延伸到提示条下面，盖住第一项（2026-12-08）
+                // 普通的上下排列：用 safeAreaInset 挂在分栏的内容区上会打乱标题栏的安全区，页面和侧边栏被顶到标题栏底下（2026-12-08）
+                VStack(spacing: 0) {
+                    upgradeBar
+                    completedBar
+                    detail(ui.selection ?? .overview)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
+        }
+    }
+
+    /// 阶段 B：后台服务可以（或要）升级。
+    @ViewBuilder private var upgradeBar: some View {
+        if service.showsUpgrade {
+            HStack(spacing: 10) {
+                IconBadge(symbol: "arrow.up.circle", tone: .attention, size: 26)
+                // 文字占满按钮左边的宽度、最多 3 行：以前旁边放着 Spacer，长文字被挤成一个字一行，提示条比窗口还高，
+                // 整个窗口的内容被顶上去（停用后文字变长时出现，2026-12-08）
+                Text(service.text)
+                    .font(.callout)
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(1)
+                Button(L10n.serviceUpgradeButton) { Task { await service.userTappedUpgrade() } }
+                    .buttonStyle(SecondaryButtonStyle(compact: true, tone: .attention))
+                    .disabled(!service.upgradeEnabled)
+                    .fixedSize()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(Palette.box.overlay(Palette.toneSoft(.attention)))
+            .overlay(alignment: .bottom) { Rectangle().fill(Palette.toneLine(.attention)).frame(height: 1) }
+        }
+    }
+
+    /// 确认框、提权操作成功后的提示（自动关了结果框）。
+    @ViewBuilder private var completedBar: some View {
+        if let note = flow.completedNote {
+            CompletedBar(text: note) { flow.dismissCompletedNote() }
+        } else if privileged.request == nil, let note = privileged.completedNote {
+            CompletedBar(text: note) { privileged.dismissCompletedNote() }
         }
     }
 
@@ -229,10 +267,14 @@ struct CompletedBar: View {
     var body: some View {
         HStack(spacing: 10) {
             IconBadge(symbol: "checkmark.circle.fill", tone: .success, size: 26)
-            Text(text).font(.callout)
-            Spacer()
+            Text(text)
+                .font(.callout)
+                .lineLimit(3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
             Button(L10n.close, action: onClose)
                 .buttonStyle(SecondaryButtonStyle(compact: true))
+                .fixedSize()
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)

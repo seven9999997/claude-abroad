@@ -5,6 +5,7 @@ import SwiftUI
 
 struct MenuContent: View {
     @ObservedObject var model: StatusModel
+    @ObservedObject var clock: MenuBarClock
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -47,6 +48,7 @@ struct MenuContent: View {
         Button(L10n.openClaudeButton) { Task { await model.openClaude() } }
             .disabled(!model.canOpenClaude)
         Divider()
+        Toggle(L10n.shanghaiMenuBarToggle, isOn: $clock.shown)
         Button(L10n.openWindow) { openMain() }
         Button(L10n.quit) { NSApplication.shared.terminate(nil) }
     }

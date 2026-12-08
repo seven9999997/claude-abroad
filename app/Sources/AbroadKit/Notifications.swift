@@ -75,6 +75,37 @@ public final class UserPreferences: NotificationPreference {
     }
 }
 
+/// 一个布尔偏好（界面用，不存敏感内容）。测试用 MemoryBool；应用用 PreferenceBool。
+public protocol BoolSetting: AnyObject {
+    var value: Bool { get set }
+}
+
+public final class MemoryBool: BoolSetting {
+    public var value: Bool
+    public init(_ value: Bool) { self.value = value }
+}
+
+/// 系统的用户偏好里的一个布尔（“不写磁盘”源码检查的例外只在本文件；目前只有通知开关、菜单栏上海时间开关、是否已默认打开过登录项）。
+/// 键名只能来自这里的固定构造（不接受外面传键名）。
+public final class PreferenceBool: BoolSetting {
+    public static let menuBarShanghaiKey = "menuBarShanghaiClock"
+    /// 菜单栏图标旁边显不显示上海时间，默认显示。
+    public static func menuBarShanghai() -> PreferenceBool { PreferenceBool(key: menuBarShanghaiKey, fallback: true) }
+    public static let loginItemDefaultedKey = "loginItemDefaulted"
+    /// 是否已经替用户默认打开过“开机时自动打开”（只做一次）。
+    public static func loginItemDefaulted() -> PreferenceBool { PreferenceBool(key: loginItemDefaultedKey, fallback: false) }
+    let key: String
+    let fallback: Bool
+    private init(key: String, fallback: Bool) {
+        self.key = key
+        self.fallback = fallback
+    }
+    public var value: Bool {
+        get { UserDefaults.standard.object(forKey: key) as? Bool ?? fallback }
+        set { UserDefaults.standard.set(newValue, forKey: key) }
+    }
+}
+
 /// 决定要不要发、发什么（纯逻辑，单测覆盖）。
 @MainActor
 public final class Notifier {

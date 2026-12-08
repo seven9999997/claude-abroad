@@ -805,3 +805,19 @@ func TestMainHopPrivateHint(t *testing.T) {
 		t.Fatalf("别的原因的失败不应给这条提示：%d %s", code, b)
 	}
 }
+
+// 手动节点粘贴一行（2026-12-08）：kind=link，错误不回显粘贴的内容。
+func TestMainSourceLink(t *testing.T) {
+	m := newMainEnv(t, false)
+	b, _ := json.Marshal(AddSourceRequest{Kind: "link", Name: "粘贴", Content: "1.2.3.4:1080:userA:SecretPw\nsocks5://5.6.7.8:1081#二号"})
+	if code, rb := call(t, m.d, "POST", "/v1/main-proxy/sources", b); code != 200 {
+		t.Fatalf("添加：%d %s", code, rb)
+	}
+	m.nodeID(t, "1.2.3.4:1080")
+	m.nodeID(t, "二号")
+	b, _ = json.Marshal(AddSourceRequest{Kind: "link", Name: "坏", Content: "1.2.3.4:userA:SecretPw2"})
+	code, rb := call(t, m.d, "POST", "/v1/main-proxy/sources", b)
+	if code != 422 || strings.Contains(string(rb), "SecretPw2") || !strings.Contains(string(rb), "没有保存任何东西") {
+		t.Fatalf("坏的一行应 422 且不回显：%d %s", code, rb)
+	}
+}

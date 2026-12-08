@@ -3,9 +3,11 @@
 // - 打开 Claude 只在用户点了按钮时调用：通知上的按钮，或首页、菜单的“打开 Claude”（M6-4b；条件由状态给出）。
 //   这里是打开应用的系统调用的唯一位置（源码检查固定）；
 // - 诊断包的保存面板（补齐五）：只在用户点了“导出诊断包”时弹出，只写用户选的那一个文件；
+// - 开机时自动打开（2026-12-08）：系统的登录项 SMAppService.mainApp，ServiceManagement 只在这里引入；
 // - “Claude Code 账号”页的“在终端中打开”（设计 10.5）：只在用户点了按钮时让系统的“终端”打开 CCAccounts 写好的脚本。
 import AbroadKit
 import AppKit
+import ServiceManagement
 import UniformTypeIdentifiers
 import UserNotifications
 
@@ -97,5 +99,22 @@ enum TerminalLauncher {
         } catch {
             return error.localizedDescription
         }
+    }
+}
+
+/// 系统的登录项（只登记本应用自己；不是打包的应用时不支持）。
+final class SystemLoginItem: LoginItemService {
+    var state: LoginItemState {
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return .unsupported }
+        switch SMAppService.mainApp.status {
+        case .enabled: return .on
+        case .requiresApproval: return .needsApproval
+        default: return .off
+        }
+    }
+
+    func setEnabled(_ on: Bool) throws {
+        guard state != .unsupported else { return }
+        if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
     }
 }

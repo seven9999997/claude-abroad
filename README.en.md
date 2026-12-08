@@ -99,6 +99,8 @@ Requires a Mac with Apple Silicon (M-series) running macOS 14 or later.
 3. Follow the prompt and click "安装后台服务…" (Install background service), then enter your administrator password once in the system dialog.
 4. On the main proxy page, import a subscription or node; once the check passes, click Enable.
 
+The app opens at login by default (you can turn this off in Settings), and shows Shanghai time next to its menu bar icon (you can turn this off in the menu). To move the menu bar icon, hold ⌘ and drag it; the system clock and Control Center always stay at the far right.
+
 "Strict control" is off by default: while it is off, Claude Abroad does not affect your normal use of Claude when it is not enabled. To remove it: uninstall the background service from the app, then move the app to the Trash. The app's interface is currently in Chinese.
 
 ## The only thing you need

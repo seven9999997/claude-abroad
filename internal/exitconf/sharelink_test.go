@@ -133,3 +133,46 @@ func TestShareLinksUnknownParams(t *testing.T) {
 		}
 	}
 }
+
+// 手动节点粘贴一行（2026-12-08）：socks5、http、https 链接和“服务器:端口[:用户名:密码]”。
+func TestProxyLines(t *testing.T) {
+	text := "socks5://u:p%40ss@1.2.3.4:1080#家宽\n" +
+		"http://5.6.7.8:3128\n" +
+		"https://a:b@proxy.example.com:443\n" +
+		"9.9.9.9:2000:user1:pw:x\n"
+	if _, err := ProxyLinesToClash(text); err == nil {
+		t.Fatal("密码里带冒号的裸写法有 5 段，应当报错（要写成链接）")
+	}
+	text = strings.Replace(text, "9.9.9.9:2000:user1:pw:x", "9.9.9.9:2000:user1:pw", 1) + "8.8.8.8:1081\n"
+	b, err := ProxyLinesToClash(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct {
+		Proxies []map[string]any `yaml:"proxies"`
+	}
+	if err := yaml.Unmarshal(b, &c); err != nil || len(c.Proxies) != 5 {
+		t.Fatalf("应有 5 个节点：%v %s", err, b)
+	}
+	p := c.Proxies
+	if p[0]["type"] != "socks5" || p[0]["name"] != "家宽" || p[0]["password"] != "p@ss" || p[0]["port"] != 1080 {
+		t.Errorf("socks5：%v", p[0])
+	}
+	if p[1]["type"] != "http" || p[1]["username"] != nil || p[1]["name"] != "5.6.7.8:3128" {
+		t.Errorf("http：%v", p[1])
+	}
+	if p[2]["type"] != "http" || p[2]["tls"] != true || p[2]["username"] != "a" {
+		t.Errorf("https：%v", p[2])
+	}
+	if p[3]["type"] != "socks5" || p[3]["server"] != "9.9.9.9" || p[3]["username"] != "user1" || p[3]["password"] != "pw" {
+		t.Errorf("服务器:端口:用户名:密码：%v", p[3])
+	}
+	if p[4]["type"] != "socks5" || p[4]["port"] != 1081 || p[4]["username"] != nil {
+		t.Errorf("服务器:端口：%v", p[4])
+	}
+	for _, bad := range []string{"socks5://1.2.3.4:1080/x", "socks5://1.2.3.4:1080?foo=1", "1.2.3.4", "abc", "socks5://1.2.3.4:99999"} {
+		if _, err := ProxyLinesToClash(bad); err == nil {
+			t.Errorf("%q 应当报错", bad)
+		}
+	}
+}

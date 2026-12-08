@@ -322,7 +322,8 @@ public final class StatusModel: ObservableObject {
     }
 
     func apply(_ st: DaemonStatus) {
-        if daemonBusy && st.state != busyAtState { daemonBusy = false; busyAtState = nil }
+        // 后台不忙了（或状态变了）就恢复按钮：以前只看状态变没变，启用中遇到一次“忙”之后状态一直是 ENABLED，停用按钮就一直置灰（2026-12-08）
+        if daemonBusy && (st.state != busyAtState || st.busy != true) { daemonBusy = false; busyAtState = nil }
         status = st
         reachable = true
         connection = nil
@@ -339,7 +340,19 @@ public final class StatusModel: ObservableObject {
     // ---- 操作 ----
 
     public func enable() async { await perform(.enable) { await self.client.enable() } }
-    public func disable() async { await perform(nil) { await self.client.disable() } }
+    /// 停用是保护动作：后台正忙（例如虚拟机重启后的自动恢复）时每 2 秒重试，最多 1 分钟，不让用户反复点（2026-12-08）。
+    public func disable() async {
+        await perform(nil) { [self] in
+            var o = await client.disable()
+            for _ in 0..<Self.disableRetries {
+                guard case .busy(let t) = o, t.code == .busy else { break }
+                try? await sleeper.sleep(seconds: 2)
+                o = await client.disable()
+            }
+            return o
+        }
+    }
+    static let disableRetries = 30
     public func restore() async { await perform(.restore) { await self.client.restore() } }
 
     /// 关掉终端退路的提示后刷新一次（用户可能刚在终端里执行了命令）。

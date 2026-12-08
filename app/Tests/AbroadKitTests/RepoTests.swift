@@ -31,7 +31,7 @@ func abroadUsage() throws -> String {
         (.regionAuto, "sudo abroad region auto", "| auto"),
         (.addSourceFile(path: "/tmp/a.yaml", name: "本地"), "sudo abroad main add-source --file /tmp/a.yaml --name '本地'", "sudo abroad main add-source --file <配置文件> | --url-file <存订阅地址的文件> | --stdin  [--name <名字>] [--via-host]"),
         (.addSourceURLFile(path: "/tmp/u.txt", name: "sub", viaHost: true), "sudo abroad main add-source --url-file /tmp/u.txt --name sub --via-host", "--url-file <存订阅地址的文件>"),
-        (.addNodeFile(path: "/tmp/n.yaml", name: "家里"), "sudo abroad main add-node --file /tmp/n.yaml --name '家里'", "sudo abroad main add-node --file <节点 YAML> [--name <名字>]"),
+        (.addNodeFile(path: "/tmp/n.yaml", name: "家里"), "sudo abroad main add-node --file /tmp/n.yaml --name '家里'", "sudo abroad main add-node --file <节点 YAML 或每行一个代理> [--name <名字>]"),
         (.removeSource(id: "s1"), "sudo abroad main rm-source s1", "sudo abroad main rm-source <来源 ID>"),
         (.mainUse(node: "n1", via: ["n2", "n3"]), "sudo abroad main use n1 --via n2 --via n3", "sudo abroad main use <节点> [--via <中转节点>…]"),
         (.lanConfirm(node: "n9"), "sudo abroad main confirm-lan n9", "sudo abroad main confirm-lan <节点>"),
@@ -73,7 +73,7 @@ func appSources() throws -> [(String, String)] {
 
 /// 验收 g：没有第三方包；没有需要宏插件的写法；没有读写状态目录、没有写磁盘缓存；没有日志输出。“不写磁盘”的例外只有三处：
 /// 1. InputFiles.swift：终端退路的临时文件和读用户选的配置文件（m5-plan v2.6 决定 3）；
-/// 2. Notifications.swift：通知开关这一个布尔（UserDefaults）；
+/// 2. Notifications.swift：通知开关、菜单栏上海时间开关、是否已默认打开过登录项这三个布尔（UserDefaults）；
 /// 3. SystemServices.swift：诊断包（补齐五）——只在用户在保存面板里选了位置之后，只写用户选的那一个文件（write(to 只出现一次，
 ///    保存面板也只在这个文件里）；
 /// 4. CCAccounts.swift：Claude Code 多账号（设计 10.5）——当前用户自己的账号记录和用户添加的数据目录（建目录、复制配置、原子写记录）。
@@ -95,7 +95,8 @@ func appSources() throws -> [(String, String)] {
         for line in src.split(separator: "\n") where line.hasPrefix("import ") {
             let m = line.dropFirst("import ".count).trimmingCharacters(in: .whitespaces)
             // B0：CryptoKit（系统框架）只允许在 InputFiles.swift（算输入文件的摘要；privilegedSourceRules 另有反例）
-            #expect(allowedImports.contains(m) || (m == "CryptoKit" && name == "InputFiles.swift"), "\(name) 引入了 \(m)")
+            // 2026-12-08：ServiceManagement（系统登录项）只允许在 SystemServices.swift
+            #expect(allowedImports.contains(m) || (m == "CryptoKit" && name == "InputFiles.swift") || (m == "ServiceManagement" && name == "SystemServices.swift"), "\(name) 引入了 \(m)")
         }
         let code = src.split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
         let ccOnly = ["createFile", "createDirectory", "removeItem"]

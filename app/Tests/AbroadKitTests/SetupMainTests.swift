@@ -189,6 +189,14 @@ func mainModel(_ f: FakeMain, files: InputFiles = InputFiles(directory: tempDir(
     let node = try #require(obj["node"] as? [String: Any])
     #expect(obj["kind"] as? String == "node" && node["server"] as? String == "192.168.1.20" && node["port"] as? Int == 7890 && node["password"] as? String == "p")
     #expect(m.sources.count == 5)
+    // 手动节点：粘贴一行（2026-12-08），提交后粘贴框清空
+    m.addKind = .manualNode
+    m.nodeLines = "  1.2.3.4:1080:u:PASTEMARK\n"
+    await m.submitAdd()
+    sent = try #require(t.requests.last(where: { $0.method == "POST" && $0.path == "/v1/main-proxy/sources" })?.body)
+    obj = try #require(try JSONSerialization.jsonObject(with: sent) as? [String: Any])
+    #expect(obj["kind"] as? String == "link" && obj["content"] as? String == "1.2.3.4:1080:u:PASTEMARK\n" && obj["name"] as? String == L10n.defaultNodeName)
+    #expect(m.nodeLines.isEmpty && !dumpState(m).contains("PASTEMARK"))
     // 不合法的输入不发请求
     let n = t.requests.count
     m.addKind = .manualNode
@@ -306,7 +314,7 @@ func mainModel(_ f: FakeMain, files: InputFiles = InputFiles(directory: tempDir(
 func dumpState(_ m: MainProxyModel) -> String {
     var s = ""
     dump(m, to: &s, maxDepth: 12)
-    return s + m.formURL + m.nodePassword + m.nodeUser + m.nodeServer // 再显式取一次，防止 dump 没展开某个包装
+    return s + m.formURL + m.nodePassword + m.nodeUser + m.nodeServer + m.nodeLines // 再显式取一次，防止 dump 没展开某个包装
 }
 
 @MainActor

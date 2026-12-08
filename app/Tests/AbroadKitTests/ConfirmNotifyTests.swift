@@ -340,7 +340,12 @@ func st(gate: Bool, env: String? = nil, reasons: [String] = []) -> DaemonStatus 
     let n = try String(contentsOf: repoRoot.appendingPathComponent("app/Sources/AbroadKit/Notifications.swift"), encoding: .utf8)
     #expect(n.contains("public static let key = \"notificationsEnabled\""))
     #expect(n.contains("UserDefaults.standard.object(forKey: Self.key) as? Bool") && n.contains("UserDefaults.standard.set(newValue, forKey: Self.key)"))
-    #expect(n.components(separatedBy: "UserDefaults.standard").count - 1 == 2)
+    // 菜单栏上海时间开关（2026-12-08）：键名固定、值只是布尔、不接受外面传键名
+    #expect(n.contains("public static let menuBarShanghaiKey = \"menuBarShanghaiClock\""))
+    #expect(n.contains("UserDefaults.standard.object(forKey: key) as? Bool") && n.contains("UserDefaults.standard.set(newValue, forKey: key)"))
+    #expect(n.contains("private init(key: String, fallback: Bool)"))
+    #expect(n.contains("public static let loginItemDefaultedKey = \"loginItemDefaulted\""))
+    #expect(n.components(separatedBy: "UserDefaults.standard").count - 1 == 4)
 }
 
 extension ConfirmPrompt {

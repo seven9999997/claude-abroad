@@ -779,7 +779,7 @@ func cmdMainAddNode(a *app, args []string) int {
 		return usageErr(a, err.Error())
 	}
 	if (f.vals["--file"] == "") == !f.bools["--stdin"] || len(f.pos) > 0 {
-		return usageErr(a, "add-node 要用 --file <节点 YAML> 或 --stdin")
+		return usageErr(a, "add-node 要用 --file <节点 YAML 或每行一个代理> 或 --stdin")
 	}
 	path := f.vals["--file"]
 	if path == "" {
@@ -791,7 +791,16 @@ func cmdMainAddNode(a *app, args []string) int {
 	}
 	var m map[string]any
 	if yaml.Unmarshal(data, &m) != nil || m == nil {
-		return usageErr(a, "节点文件读不懂：要一个 YAML 映射（name、type、server、port …），或带 proxies: 的列表")
+		// 不是 YAML 映射：按粘贴的代理处理（每行一个分享链接、socks5/http 链接或“服务器:端口:用户名:密码”；2026-12-08）
+		name := f.vals["--name"]
+		if name == "" {
+			name = "手动节点"
+		}
+		resp, code := a.call("POST", "/v1/main-proxy/sources", map[string]any{"kind": "link", "name": name, "content": string(data)})
+		if code != ExitOK {
+			return code
+		}
+		return a.out(resp, func() { fmt.Fprintln(a.stdout, "已添加节点") })
 	}
 	name := f.vals["--name"]
 	if n, ok := m["name"].(string); ok && name == "" {

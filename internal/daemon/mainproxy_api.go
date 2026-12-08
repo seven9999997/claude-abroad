@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"claude-abroad/internal/api"
+	"claude-abroad/internal/exitconf"
 	"context"
 	"encoding/json"
 	"errors"
@@ -174,6 +175,13 @@ func (d *Daemon) handleSourceAdd(w http.ResponseWriter, r *http.Request) {
 		data, url = b, u
 	case "yaml":
 		data = []byte(req.Content)
+	case "link": // 手动节点粘贴一行（2026-12-08）：分享链接、socks5/http 链接或“服务器:端口:用户名:密码”，每行一个
+		b, err := exitconf.ProxyLinesToClash(req.Content)
+		if err != nil {
+			writeErr(w, http.StatusUnprocessableEntity, api.ErrorBody{Error: "导入代理失败：" + err.Error() + "。请检查粘贴的内容；没有保存任何东西。", Field: "content"})
+			return
+		}
+		data = b
 	case "node":
 		b, err := nodeYAML(req.Name, req.Node)
 		if err != nil {
@@ -182,7 +190,7 @@ func (d *Daemon) handleSourceAdd(w http.ResponseWriter, r *http.Request) {
 		}
 		data = b
 	default:
-		writeJSON(w, http.StatusUnprocessableEntity, errBody{"kind 只能是 subscription、yaml 或 node"})
+		writeJSON(w, http.StatusUnprocessableEntity, errBody{"kind 只能是 subscription、yaml、link 或 node"})
 		return
 	}
 	id, err := d.main.addSource(req.Name, url, data)

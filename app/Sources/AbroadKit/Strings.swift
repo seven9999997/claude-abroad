@@ -111,7 +111,10 @@ public enum L10n {
     public static let addBadURL = "订阅地址要以 http:// 或 https:// 开头"
     public static let addNoFile = "请先选择一个配置文件"
     public static let addReadFailed = "读不了这个文件"
-    public static let addBadNode = "请填写服务器和端口（1–65535）"
+    public static let addBadNode = "请粘贴代理（每行一个），例如 1.2.3.4:1080:用户名:密码 或 socks5://… 、ss://… 这样的链接"
+    public static let nodeLinesLabel = "代理"
+    public static let nodeLinesPlaceholder = "粘贴代理，每行一个"
+    public static let nodeLinesHelp = "支持：服务器:端口:用户名:密码（按 SOCKS5）、服务器:端口、socks5://用户名:密码@服务器:端口、http://…、https://…，以及 ss://、vmess://、vless://、trojan://、hysteria2://、tuic:// 分享链接。链接里 # 后面是节点名；名字不填时整组叫“手动节点”。"
     public static let tempFileFailed = "没能写临时文件"
     public static let defaultSubscriptionName = "订阅"
     public static let defaultNodeName = "手动节点"
@@ -356,6 +359,21 @@ public enum L10n {
             "（\(c.component(.month, from: d))月\(c.component(.day, from: d))日 周\(week)）"
     }
     public static func shanghaiLine(_ d: Date) -> String { shanghaiLabel + "：" + shanghaiClock(d) }
+    /// 菜单栏图标旁边的上海时间：“上海 12月8日 周二 16:06”（2026-12-08 用户要求，和系统时钟同样的写法）。
+    public static func shanghaiMenuBar(_ d: Date) -> String {
+        let c = shanghaiCalendar
+        let week = ["日", "一", "二", "三", "四", "五", "六"][c.component(.weekday, from: d) - 1]
+        return "上海 \(c.component(.month, from: d))月\(c.component(.day, from: d))日 周\(week) " +
+            String(format: "%02d:%02d", c.component(.hour, from: d), c.component(.minute, from: d))
+    }
+    public static let shanghaiMenuBarToggle = "菜单栏显示上海时间"
+    public static let loginItemToggle = "开机时自动打开"
+    public static let loginItemHelp = "开机时自动打开，菜单栏图标会排得靠右。想换位置：按住 ⌘ 拖动图标（系统时钟和控制中心总在最右边）。"
+    public static let loginItemNeedsApproval = "还要在“系统设置 → 通用 → 登录项”里允许 Claude 出国。"
+    public static let loginItemUnsupported = "开发时直接运行的程序不能设为登录项，装进“应用程序”后再设。"
+    public static func loginItemFailed(on: Bool, reason: String) -> String {
+        (on ? "设为开机时自动打开失败：" : "取消开机时自动打开失败：") + reason + "。可以在“系统设置 → 通用 → 登录项”里手动改。"
+    }
     /// 把接口里的时间（RFC 3339）换成本地的短格式：今天、昨天只写时刻，今年写月日，更早写年月日。解析不了时原样返回。
     public static func envTime(_ iso: String, now: Date = Date(), calendar: Calendar = .current) -> String {
         let p = ISO8601DateFormatter()
@@ -790,16 +808,16 @@ extension L10n {
 
     public static let serviceSection = "后台服务"
     public static let serviceInstallButton = "安装后台服务…"
-    public static let serviceUpgradeButton = "升级后台服务…"
+    public static let serviceUpgradeButton = "完成升级…"
     public static let serviceUninstallButton = "卸载 Claude 出国…"
     public static let serviceNoPayload = "这份应用包里没有后台服务的安装文件（用 scripts/dev/build-app.sh 构建的应用才有）。"
     public static let serviceNotInstalled = "后台服务没有安装，或没有在运行。"
     public static let serviceUpToDate = "后台服务和应用是同一个版本。"
-    public static func serviceUpgradeAvailable(_ old: String, _ new: String) -> String { "后台服务可以升级：\(old) → \(new)（主代理和设置都保留）" }
-    public static func serviceUnknownVersion(_ new: String) -> String { "后台服务的版本不明（是加版本号之前装的）；可以升级到 \(new)（升级前会再确认一次）" }
+    public static func serviceUpgradeAvailable(_ old: String, _ new: String) -> String { "应用已经是新版本，还差后台服务：\(old) → \(new)。点“完成升级”输一次密码（主代理和设置都保留）" }
+    public static func serviceUnknownVersion(_ new: String) -> String { "应用已经是新版本，后台服务的版本不明（是加版本号之前装的）；点“完成升级”换成 \(new)（升级前会再确认一次）" }
     public static func serviceFormatDiffers(_ old: Int, _ new: Int) -> String { "状态格式变了（后台 \(old)、应用里的 \(new)），不能原地升级：要先卸载再重装（主代理和设置要重新配置）" }
     public static func serviceDaemonNewer(_ old: String, _ new: String) -> String { "后台服务（\(old)）比这个应用里的（\(new)）还新：不降级" }
-    public static let serviceBlockedEnabled = "已启用时不能升级：请先停用，升级后再启用"
+    public static let serviceBlockedEnabled = "应用已经是新版本，后台服务还是旧的；已启用时不能完成升级：请先停用（不用回国），完成升级后再启用"
     public static let serviceBlockedTransition = "正在启用或回国，等它完成再升级"
     public static let serviceBlockedBorrow = "正在借用虚拟机（应用主代理或检查主代理），等它完成再升级"
     public static let serviceBlockedBusy = "正在进行别的操作，等它完成再升级"

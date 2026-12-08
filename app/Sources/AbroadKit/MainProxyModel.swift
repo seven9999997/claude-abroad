@@ -85,6 +85,8 @@ public final class MainProxyModel: ObservableObject {
     @Published public var formName = ""
     @Published public var formURL = ""
     @Published public var formFile: URL?
+    /// 手动节点：粘贴的代理，每行一个（2026-12-08）。填了就按它添加；没填时才看下面逐项填写的字段（命令行、旧测试用）。
+    @Published public var nodeLines = ""
     @Published public var nodeType = "socks5"
     @Published public var nodeServer = ""
     @Published public var nodePort = ""
@@ -143,6 +145,7 @@ public final class MainProxyModel: ObservableObject {
     /// 把表单里的敏感内容清掉（提交的那一刻调用）。
     func clearSecrets() {
         formURL = ""
+        nodeLines = ""
         nodePassword = ""
         nodeUser = ""
         nodeServer = ""
@@ -172,6 +175,11 @@ public final class MainProxyModel: ObservableObject {
             }
             body = AddSourceBody(kind: "yaml", name: name.isEmpty ? f.deletingPathExtension().lastPathComponent : name, content: content)
             fallbackLocal = content
+        case .manualNode where !nodeLines.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
+            // 粘贴的一行或几行：后台解析（分享链接、socks5/http 链接、“服务器:端口:用户名:密码”）
+            let lines = nodeLines.trimmingCharacters(in: .whitespacesAndNewlines) + "\n"
+            body = AddSourceBody(kind: "link", name: name.isEmpty ? L10n.defaultNodeName : name, content: lines)
+            fallbackContent = (lines, "txt")
         case .manualNode:
             guard !nodeServer.isEmpty, let port = Int(nodePort), (1...65535).contains(port) else {
                 notice = Notice(kind: .error, text: ErrorText(raw: L10n.addBadNode)); return

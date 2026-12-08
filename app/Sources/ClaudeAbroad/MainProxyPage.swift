@@ -231,24 +231,20 @@ struct MainProxyPage: View {
                     return true
                 }
             case .manualNode:
-                CardRow {
-                    formLabel(L10n.nodeTypeLabel)
-                    Picker(L10n.nodeTypeLabel, selection: $model.nodeType) {
-                        Text(verbatim: "SOCKS5").tag("socks5")
-                        Text(verbatim: "HTTP").tag("http")
+                // 一个框粘贴代理，每行一个（2026-12-08 用户要求；以前是类型、服务器、端口、用户名、密码分开填）
+                CardRow(alignment: .top) {
+                    formLabel(L10n.nodeLinesLabel)
+                    VStack(alignment: .leading, spacing: 6) {
+                        TextField(L10n.nodeLinesPlaceholder, text: $model.nodeLines, axis: .vertical)
+                            .lineLimit(3...8)
+                            .font(.system(size: 12.5, design: .monospaced))
+                            .textFieldStyle(.roundedBorder)
+                        Text(L10n.nodeLinesHelp)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .labelsHidden()
-                    .fixedSize()
-                    Spacer(minLength: 0)
                 }
-                RowSeparator()
-                CardRow { formLabel(L10n.nodeServer); StyledTextField(placeholder: L10n.nodeServer, text: $model.nodeServer, monospaced: true) }
-                RowSeparator()
-                CardRow { formLabel(L10n.nodePort); StyledTextField(placeholder: L10n.nodePort, text: $model.nodePort, monospaced: true) }
-                RowSeparator()
-                CardRow { formLabel(L10n.nodeUser); StyledTextField(placeholder: L10n.nodeUser, text: $model.nodeUser) }
-                RowSeparator()
-                CardRow { formLabel(L10n.nodePassword); StyledTextField(placeholder: L10n.nodePassword, text: $model.nodePassword, secure: true) }
             }
             RowSeparator()
             CardRow {

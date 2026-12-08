@@ -208,7 +208,9 @@ func fakeBackend(state: Box<String>, enable: @escaping @Sendable (HTTPRequest) -
     let busyResp = Box(false)
     let t = FakeTransport { req in
         switch req.path {
-        case "/v1/status": return json(200, statusJSON(state: state.v, gate: false))
+        case "/v1/status": // 真实后台忙的时候状态里带 busy:true
+            let s = statusJSON(state: state.v, gate: false)
+            return json(200, busyResp.v ? String(s.dropLast()) + ",\"busy\":true}" : s)
         case "/v1/main-proxy/exit": return json(200, "{\"available\":false}")
         default: return busyResp.v ? json(409, "{\"error\":\"有别的操作在进行\"}") : json(200, statusJSON(state: "ENABLED", gate: true))
         }
@@ -220,15 +222,50 @@ func fakeBackend(state: Box<String>, enable: @escaping @Sendable (HTTPRequest) -
     state.v = "RESTORING"
     await m.refresh()
     #expect(m.menu == MenuAvailability(enable: false, disable: false, restore: true) && m.stalledNote != nil)
-    // 后台说忙（别的客户端的操作正在进行）：不可点，状态变了才恢复。
+    // 后台说忙（别的客户端的操作正在进行）：不可点，状态变了或后台不忙了才恢复。
     busyResp.v = true
     await m.restore()
     #expect(m.daemonBusy && m.stalledNote == nil && m.menu == MenuAvailability(enable: false, disable: false, restore: false))
     #expect(m.notice?.text.raw == "有别的操作在进行")
     state.v = "RESTORED"
+    busyResp.v = false
     await m.refresh()
     #expect((m.daemonBusy && m.phase == .home && m.menu.enable) == false)
     // 本应用自己的操作正在进行：不可点。
     #expect(MenuAvailability.from(.checking, reachable: true, busy: true, stalled: nil) == MenuAvailability(enable: false, disable: false, restore: false))
     #expect(MenuAvailability.from(.checking, reachable: true, busy: true, stalled: "ENABLING") == MenuAvailability(enable: false, disable: false, restore: false))
+}
+
+/// 2026-12-08：停用遇到“忙”（虚拟机重启后的自动恢复占着）时自动重试；后台不忙了按钮就恢复，不用等状态变。
+@MainActor
+@Test func disableRetriesWhileBusy() async {
+    let busyLeft = Box(2)
+    let daemonBusy = Box(false)
+    let t = FakeTransport { req in
+        switch req.path {
+        case "/v1/status":
+            let s = statusJSON(state: "ENABLED", gate: true)
+            return json(200, daemonBusy.v ? String(s.dropLast()) + ",\"busy\":true}" : s)
+        case "/v1/main-proxy/exit": return json(200, "{\"available\":false}")
+        case "/v1/disable":
+            if busyLeft.v > 0 { busyLeft.v -= 1; return json(409, "{\"error\":\"已经有一个启用、停用或恢复在进行\",\"code\":\"busy\"}") }
+            return json(200, statusJSON(state: "DISABLED", gate: false))
+        default: return json(404, "{}")
+        }
+    }
+    let m = StatusModel(client: APIClient(transport: t), sleeper: NoSleep())
+    await m.refresh()
+    await m.disable()
+    #expect(busyLeft.v == 0 && m.status?.state == "DISABLED" && m.notice == nil, "忙两次后第三次成功")
+
+    // 一直忙：重试用完后报忙、按钮置灰；后台说不忙了，刷新一次按钮就恢复（状态还是 ENABLED）
+    busyLeft.v = 1000
+    await m.refresh()
+    daemonBusy.v = true
+    await m.disable()
+    #expect(m.daemonBusy && m.menu.disable == false)
+    #expect(busyLeft.v == 1000 - 1 - StatusModel.disableRetries)
+    daemonBusy.v = false
+    await m.refresh()
+    #expect(m.daemonBusy == false && m.menu.disable)
 }

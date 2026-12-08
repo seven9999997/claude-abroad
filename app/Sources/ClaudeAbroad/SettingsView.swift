@@ -6,10 +6,21 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
+    @ObservedObject var loginItem: LoginItemModel
     @ObservedObject var env: EnvModel
     @ObservedObject var diagnostics: DiagnosticsExportModel
     @ObservedObject var privileged: PrivilegedSession
     @ObservedObject var service: ServiceInstallModel
+
+    /// 登录项那一行的说明：出错 > 要用户允许 > 不支持 > 平时的提示。
+    private var loginItemDetail: String {
+        if let e = loginItem.error { return e }
+        switch loginItem.state {
+        case .needsApproval: return L10n.loginItemNeedsApproval
+        case .unsupported: return L10n.loginItemUnsupported
+        default: return L10n.loginItemHelp
+        }
+    }
 
     var body: some View {
         TabView {
@@ -56,6 +67,14 @@ struct SettingsView: View {
                     Toggle(L10n.notificationsToggle, isOn: $model.notificationsEnabled)
                         .labelsHidden()
                         .toggleStyle(.switch)
+                }
+                RowSeparator()
+                CardRow {
+                    RowLabel(title: L10n.loginItemToggle, detail: loginItemDetail)
+                    Toggle(L10n.loginItemToggle, isOn: Binding(get: { loginItem.isOn }, set: { loginItem.set($0) }))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .disabled(loginItem.state == .unsupported)
                 }
             }
             if let on = model.allowLAN { // 补齐三

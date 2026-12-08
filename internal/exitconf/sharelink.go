@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -24,7 +25,10 @@ const ShareLink Kind = "sharelink"
 const MaxShareLinks = 50
 
 // ShareLinksToClash 把若干行分享链接转成 Clash 配置（YAML），并校验。空行和 # 开头的行跳过。
-func ShareLinksToClash(text string) ([]byte, error) {
+func ShareLinksToClash(text string) ([]byte, error) { return linesToClash(text, false) }
+
+// linesToClash：plain 为真时还认 socks5、http、https（只给主代理的手动节点用；分流出口照旧只认分享链接）。
+func linesToClash(text string, plain bool) ([]byte, error) {
 	var proxies []map[string]any
 	n := 0
 	for i, raw := range strings.Split(text, "\n") {
@@ -36,7 +40,7 @@ func ShareLinksToClash(text string) ([]byte, error) {
 		if n > MaxShareLinks {
 			return nil, lineErr(i+1, "", fmt.Sprintf("链接太多（最多 %d 个）", MaxShareLinks))
 		}
-		p, err := parseShareLink(line)
+		p, err := parseShareLink(line, plain)
 		if err != nil {
 			return nil, lineErr(i+1, "", err.Error())
 		}
@@ -55,7 +59,7 @@ func ShareLinksToClash(text string) ([]byte, error) {
 	return b, nil
 }
 
-func parseShareLink(s string) (map[string]any, error) {
+func parseShareLink(s string, plain bool) (map[string]any, error) {
 	scheme, _, ok := strings.Cut(s, "://")
 	if !ok {
 		return nil, fmt.Errorf("不是分享链接")
@@ -73,8 +77,81 @@ func parseShareLink(s string) (map[string]any, error) {
 		return parseHy2(s)
 	case "tuic":
 		return parseTUIC(s)
+	case "socks5", "socks", "http", "https":
+		if plain {
+			return parsePlain(s, map[string]string{"socks5": "socks5", "socks": "socks5", "http": "http", "https": "http"}[strings.ToLower(scheme)], strings.EqualFold(scheme, "https"))
+		}
+	}
+	if plain {
+		return nil, fmt.Errorf("不支持的链接种类（只支持 ss、vmess、vless、trojan、hysteria2、tuic、socks5、http、https，或“服务器:端口:用户名:密码”）")
 	}
 	return nil, fmt.Errorf("不支持的链接种类（只支持 ss、vmess、vless、trojan、hysteria2、tuic）")
+}
+
+// socks5://[用户名:密码@]服务器:端口[#名字]、http://…、https://…（2026-12-08：手动节点粘贴一行）。
+func parsePlain(s, typ string, tls bool) (map[string]any, error) {
+	u, err := parseURL(s)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkParams(u.Query()); err != nil {
+		return nil, err
+	}
+	if u.Path != "" && u.Path != "/" {
+		return nil, fmt.Errorf("链接里不该有路径")
+	}
+	h, p, err := hostPort(u)
+	if err != nil {
+		return nil, err
+	}
+	n := map[string]any{"name": name(u, net.JoinHostPort(h, strconv.Itoa(p))), "type": typ, "server": h, "port": p}
+	if u.User != nil {
+		n["username"] = u.User.Username()
+		if pw, ok := u.User.Password(); ok {
+			n["password"] = pw
+		}
+	}
+	if tls {
+		n["tls"] = true
+	}
+	return n, nil
+}
+
+// ProxyLinesToClash 是手动节点“粘贴一行”的入口（2026-12-08）：每行一个，可以是分享链接（ss、vmess、vless、trojan、
+// hysteria2、tuic）、socks5://、http://、https://，或代理商常给的“服务器:端口”“服务器:端口:用户名:密码”（按 socks5）。
+func ProxyLinesToClash(text string) ([]byte, error) {
+	var b strings.Builder
+	for _, raw := range strings.Split(text, "\n") {
+		line := strings.TrimSpace(raw)
+		if line != "" && !strings.HasPrefix(line, "#") && !strings.Contains(line, "://") {
+			if l, ok := bareToSocks(line); ok {
+				line = l
+			}
+		}
+		b.WriteString(line)
+		b.WriteString("\n")
+	}
+	return linesToClash(b.String(), true)
+}
+
+// bareToSocks 把“服务器:端口[:用户名:密码]”写成 socks5:// 链接；不是这个样子时返回 false（交给后面报“不是分享链接”）。
+// IPv6 地址要写成链接形式（socks5://[地址]:端口）。
+func bareToSocks(line string) (string, bool) {
+	parts := strings.Split(line, ":")
+	if len(parts) != 2 && len(parts) != 4 {
+		return "", false
+	}
+	if parts[0] == "" {
+		return "", false
+	}
+	if _, err := strconv.Atoi(parts[1]); err != nil {
+		return "", false
+	}
+	u := url.URL{Scheme: "socks5", Host: net.JoinHostPort(parts[0], parts[1])}
+	if len(parts) == 4 {
+		u.User = url.UserPassword(parts[2], parts[3])
+	}
+	return u.String(), true
 }
 
 func b64(s string) ([]byte, error) {
