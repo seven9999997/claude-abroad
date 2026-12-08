@@ -26,13 +26,17 @@ NAME="ClaudeAbroad"
 OUTDIR="app/.build/bundle"
 APP="${OUTDIR}/${NAME}.app"
 
-(cd app && swift build -c release --product "${NAME}")
-BIN="$(cd app && swift build -c release --product "${NAME}" --show-bin-path)/${NAME}"
+# 源码路径映射成相对路径（2026-12-08）：不然发布的程序里带着编译机的 /Users/<用户名>/… 路径（#file、断言信息）
+ROOTDIR="$(pwd)"
+SWIFTFLAGS=(-Xswiftc -file-prefix-map -Xswiftc "${ROOTDIR}=." -Xswiftc -debug-prefix-map -Xswiftc "${ROOTDIR}=.")
+(cd app && swift build -c release --product "${NAME}" "${SWIFTFLAGS[@]}")
+BIN="$(cd app && swift build -c release --product "${NAME}" "${SWIFTFLAGS[@]}" --show-bin-path)/${NAME}"
 [[ -x "${BIN}" ]] || { echo "没有编出 ${BIN}" >&2; exit 1; }
 
 rm -rf "${APP}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
 cp "${BIN}" "${APP}/Contents/MacOS/${NAME}"
+strip -S "${APP}/Contents/MacOS/${NAME}" # 去掉调试符号（里面有编译机上中间文件的路径），签名在后面
 VERSION="$(git describe --tags --always 2>/dev/null || echo dev)"
 # 应用图标（源文件 app/Resources/AppIcon.png，没有则用 AppIcon.svg；改了用 scripts/dev/make-icon.sh 重新生成）
 cp app/Resources/AppIcon.icns "${APP}/Contents/Resources/AppIcon.icns"
