@@ -4,14 +4,14 @@
 
 **不換電腦、不開虛擬桌面、不裝指紋瀏覽器 —— 讓整台 Mac 一起出國。**
 
-[![Release](https://img.shields.io/github/v/release/seven9999997/claude-abroad?include_prereleases&label=release)](https://github.com/seven9999997/claude-abroad/releases) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-black) ![Windows](https://img.shields.io/badge/Windows-開發中-lightgrey)
+[![Release](https://img.shields.io/github/v/release/seven9999997/claude-abroad?label=release)](https://github.com/seven9999997/claude-abroad/releases) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-black) ![Windows](https://img.shields.io/badge/Windows-開發中-lightgrey)
 
 [简体中文](README.md) | [English](README.en.md) | 繁體中文 | [日本語](README.ja.md)
 
 </div>
 
 > [!WARNING]
-> **預覽版 0.5 已發布**（[下載](#安裝)），還在實機聯調，可能有問題，遇到了歡迎提 Issue。哪些已經做完、哪些還在路上，見[專案狀態](#專案狀態)。
+> **正式版 1.0.0 已發布**（[下載](#安裝)）。遇到問題歡迎提 Issue。哪些已經做完、哪些還在路上，見[專案狀態](#專案狀態)。
 
 ## 受夠了 Anthropic
 
@@ -85,7 +85,7 @@ SwiftUI 寫的 `Claude 出国.app`，選單列常駐，狀態一眼看清。啟�
 
 | 平台 | 進度 |
 |---|---|
-| **macOS 14+（Apple Silicon）** | 主體已完成：虛擬機、資料面、pf 防火牆規則、主代理、出口檢查、分流出口、17 項環境檢測、原生應用程式（含應用程式內安裝、升級、解除安裝背景服務）、多帳號、caibao 線路，通過單元測試和虛擬機裡的端到端測試。已發布預覽版 0.5，正在實機上聯調啟用流程。 |
+| **macOS 14+（Apple Silicon）** | 主體已完成：虛擬機、資料面、pf 防火牆規則、主代理、出口檢查、分流出口、17 項環境檢測、原生應用程式（含應用程式內安裝、升級、解除安裝背景服務）、多帳號、caibao 線路，通過單元測試和虛擬機裡的端到端測試。已發布正式版 1.0.0。 |
 | **Windows 10/11 x64** | 已開工，全部程式碼可編譯為 Windows 版本；目前暫停，先把 macOS 版做完。 |
 
 想收到新版本？點個 ⭐ Star，或 Watch → Custom → Releases。
@@ -94,7 +94,7 @@ SwiftUI 寫的 `Claude 出国.app`，選單列常駐，狀態一眼看清。啟�
 
 需要 macOS 14 以上、Apple Silicon（M 系列晶片）的 Mac。
 
-1. 到 [Releases](https://github.com/seven9999997/claude-abroad/releases) 下載 `ClaudeAbroad-0.5-macos-arm64.zip`，解壓縮，把 `ClaudeAbroad.app` 拖進「應用程式」。
+1. 到 [Releases](https://github.com/seven9999997/claude-abroad/releases) 下載 `ClaudeAbroad-1.0.0-macos-arm64.zip`，解壓縮，把 `ClaudeAbroad.app` 拖進「應用程式」。
 2. 第一次打開：應用程式用的是自簽名憑證、沒有經過 Apple 公證，macOS 會提示無法驗證開發者。到「系統設定 → 隱私權與安全性」點「強制打開」；或者在終端機執行 `xattr -dr com.apple.quarantine /Applications/ClaudeAbroad.app` 後再打開。
 3. 依應用程式的提示點「安裝背景服務…」，在系統密碼框裡輸入一次管理員密碼。
 4. 到「主代理」頁匯入訂閱或節點，檢查通過後點「啟用」。
